@@ -110,7 +110,7 @@ def seed_root_user():
     db = SessionLocal()
     try:
         if not db.query(models.Usuario).filter(models.Usuario.username == "root").first():
-            pw = os.getenv("ROOT_PASSWORD", "root1234")
+            pw = os.getenv("ROOT_PASSWORD")
             db.add(models.Usuario(
                 username="root", password_hash=hash_password(pw),
                 nombre_real="Administrador", rol="root", activo=True,
