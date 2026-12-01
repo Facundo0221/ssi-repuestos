@@ -116,7 +116,7 @@ def seed_root_user():
                 nombre_real="Administrador", rol="root", activo=True,
             ))
             db.commit()
-            print(f"✓ Usuario root creado (password desde ROOT_PASSWORD env)")
+            print("✓ Usuario root creado (password desde ROOT_PASSWORD env)")
         else:
             print("✓ Usuario root ya existe.")
     finally:
@@ -128,7 +128,7 @@ migrate_db()
 seed_root_user()
 
 # ── Allowed origins desde variable de entorno ─────────────────────────────────
-_raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5500,http://127.0.0.1:5500")
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "")
 ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
 app = FastAPI(

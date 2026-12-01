@@ -1,10 +1,19 @@
-# ssi-repuestos
-repositorio de gestion y administracion de negocios de repuestos
+# MotorRepuesto SSI
 
-## configuracion 
-- configurar el .env
+Sistema de gestión para tienda de repuestos de motos.
 
+API FastAPI + PostgreSQL + frontend Nginx, todo en Docker Compose.
+
+## Requisitos
+
+- Docker + Docker Compose v2
+
+## Arranque
+
+### 1. Configurar variables de entorno
+
+El proyecto usa **un único `.env` en la raíz**, que alimenta tanto a Docker Compose (credenciales de Postgres) como al contenedor backend (`ROOT_PASSWORD`, `SECRET_KEY`, CORS).
+
+```bash
+cp .env.example .env
 ```
-docker exec -it motorespuesto_db psql -U postgres -d motorespuesto -c "INSERT INTO locales (nombre, direccion) VALUES ('negocio1', 'direcion'), ('local2', 'direcion2');"
-```
-

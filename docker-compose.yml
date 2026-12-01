@@ -1,19 +1,19 @@
 services:
 
-  # ── Base de datos ──────────────────────────────────────────────────────────
+  # ── Base de datos ────────────────────────────────────────────────────
   db:
     image: postgres:16-alpine
     container_name: motorespuesto_db
     restart: unless-stopped
     environment:
-      POSTGRES_DB:       motorespuesto
-      POSTGRES_USER:     postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB:       ${POSTGRES_DB:?Falta POSTGRES_DB en .env de la raíz}
+      POSTGRES_USER:     ${POSTGRES_USER:?Falta POSTGRES_USER en .env de la raíz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env de la raíz}
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d motorespuesto"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -21,15 +21,15 @@ services:
     networks:
       - internal
 
-  # ── Backend FastAPI ────────────────────────────────────────────────────────
+  # ── Backend FastAPI ──────────────────────────────────────────────────
   backend:
     build:
       context: ./backend
     container_name: motorespuesto_api
     restart: unless-stopped
-    env_file: ./backend/.env
+    env_file: ./.env
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/motorespuesto
+      DATABASE_URL: postgresql://${POSTGRES_USER:?Falta POSTGRES_USER en .env de la raíz}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env de la raíz}@db:5432/${POSTGRES_DB:?Falta POSTGRES_DB en .env de la raíz}
     volumes:
       - static_data:/app/static
     depends_on:
@@ -47,7 +47,7 @@ services:
     # ports:
     #   - "8000:8000"
 
-  # ── Frontend Nginx ─────────────────────────────────────────────────────────
+  # ── Frontend Nginx ───────────────────────────────────────────────────
   frontend:
     build:
       context: ./frontend
