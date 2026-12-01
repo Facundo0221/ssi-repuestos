@@ -13,10 +13,11 @@ from app import models
 import os
 
 SECRET_KEY = os.getenv("SECRET_KEY")
-if not SECRET_KEY:
+
+if not SECRET_KEY or len(SECRET_KEY) < 32 or SECRET_KEY.startswith("cambia_esto"):
     raise RuntimeError(
-        "SECRET_KEY no configurada. "
-        "Agregá SECRET_KEY=<clave-larga-aleatoria> al .env del backend."
+        "SECRET_KEY no configurada o insegura (mínimo 32 caracteres, distinta del ejemplo). "
+        "Generá una con: python3 -c \"import secrets; print(secrets.token_hex(32))\""
     )
 
 ALGORITHM = "HS256"
