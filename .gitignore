@@ -1,0 +1,31 @@
+# ── Secretos ──
+.env
+.env.*
+!.env.example
+backend/.env
+!backend/env.example
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# ── Entornos virtuales ──
+.venv/
+venv/
+env/
+ENV/
+
+# ── Backend runtime ──
+backend/static/
+
+# ── Logs ──
+*.log
+
+# ── IDEs / OS ──
+.vscode/
+.idea/
+*.swp
+.DS_Store
