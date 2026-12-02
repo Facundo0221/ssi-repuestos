@@ -2,18 +2,25 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
-from app.auth import require_gerente
+from app.auth import require_gerente, get_current_user
 
 router = APIRouter(prefix="/categorias", tags=["Categorías"])
 
 
 @router.get("/", response_model=list[schemas.CategoriaOut])
-def listar_categorias(db: Session = Depends(get_db)):
+def listar_categorias(
+    db: Session = Depends(get_db),
+    _: models.Usuario = Depends(get_current_user),
+):
     return db.query(models.Categoria).all()
 
 
 @router.get("/{categoria_id}/subcategorias", response_model=list[schemas.SubcategoriaOut])
-def listar_subcategorias(categoria_id: int, db: Session = Depends(get_db)):
+def listar_subcategorias(
+    categoria_id: int,
+    db: Session = Depends(get_db),
+    _: models.Usuario = Depends(get_current_user),
+):
     categoria = db.query(models.Categoria).filter(models.Categoria.id == categoria_id).first()
     if not categoria:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")

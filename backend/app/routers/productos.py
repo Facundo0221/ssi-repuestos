@@ -406,7 +406,7 @@ class MargenResult(BaseModel):
 def aplicar_margen(
     body: MargenRequest,
     db: Session = Depends(get_db),
-    _: models.Usuario = Depends(require_gerente),
+    current_user: models.Usuario = Depends(require_gerente),
 ):
     """
     Establece precio_venta = precio_costo × (1 + margen%/100) para el scope.
@@ -436,9 +436,9 @@ def aplicar_margen(
     # Paso 2: historial
     db.execute(sql_text(f"""
         INSERT INTO precio_historial (producto_id, precio_anterior, precio_nuevo, usuario_id)
-        SELECT id, precio, ROUND(precio_costo * :factor, 2), 1
+        SELECT id, precio, ROUND(precio_costo * :factor, 2), :uid
         FROM productos WHERE {where}
-    """), params)
+    """), {**params, "uid": current_user.id})
 
     # Paso 3: actualizar precio + guardar margen_individual
     result = db.execute(sql_text(f"""
