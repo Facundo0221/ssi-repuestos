@@ -111,7 +111,7 @@ def seed_root_user():
     try:
         if not db.query(models.Usuario).filter(models.Usuario.username == "root").first():
             pw = os.getenv("ROOT_PASSWORD")
-            if not pw:
+            if not pw or len(pw) < 10 or pw.startswith("cambia_esto"):
                 raise RuntimeError("ROOT_PASSWORD no está definida en .env de la raíz")
             db.add(models.Usuario(
                 username="root", password_hash=hash_password(pw),
