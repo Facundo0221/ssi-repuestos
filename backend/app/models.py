@@ -3,7 +3,7 @@ models.py — Modelos SQLAlchemy para MotorRepuesto SSI
 """
 from sqlalchemy import (
     Column, Integer, String, Numeric, Boolean,
-    ForeignKey, DateTime, Text, UniqueConstraint
+    ForeignKey, DateTime, Text, UniqueConstraint, CheckConstraint
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -37,6 +37,9 @@ class Usuario(Base):
     local_id       = Column(Integer, ForeignKey("locales.id", ondelete="SET NULL"), nullable=True)
     activo         = Column(Boolean, default=True)
     creado_en      = Column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        CheckConstraint("rol IN ('root', 'gerente', 'vendedor')", name="usuarios_rol_check"),
+    )
 
     local          = relationship("Local",   back_populates="usuarios")
     ventas         = relationship("Venta",   back_populates="usuario")
@@ -123,7 +126,10 @@ class StockLocal(Base):
     y se mantiene sincronizada en cada operación.
     """
     __tablename__ = "stock_local"
-    __table_args__ = (UniqueConstraint("producto_id", "local_id"),)
+    __table_args__ = (
+        UniqueConstraint("producto_id", "local_id"),
+        CheckConstraint("cantidad >= 0", name="stock_local_cantidad_check"),
+    )
 
     id          = Column(Integer, primary_key=True, index=True)
     producto_id = Column(Integer, ForeignKey("productos.id", ondelete="CASCADE"), nullable=False)
@@ -199,6 +205,9 @@ class VentaItem(Base):
     cantidad        = Column(Integer, nullable=False)
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     subtotal        = Column(Numeric(10, 2), nullable=False)
+    __table_args__ = (
+        CheckConstraint("cantidad > 0", name="venta_items_cantidad_check"),
+    )
 
     venta           = relationship("Venta",    back_populates="items")
     producto        = relationship("Producto", back_populates="venta_items")

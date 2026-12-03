@@ -11,13 +11,28 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env de la raíz}
     volumes:
       - db_data:/var/lib/postgresql/data
-      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
+    networks:
+      - internal
+
+  # ── Migraciones + seed (corre una vez y termina) ─────────────────────
+  migrate:
+    build:
+      context: ./backend
+    container_name: motorespuesto_migrate
+    restart: "no"
+    env_file: ./.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?Falta POSTGRES_USER en .env de la raíz}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env de la raíz}@db:5432/${POSTGRES_DB:?Falta POSTGRES_DB en .env de la raíz}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head && python -m app.seed"
     networks:
       - internal
 
@@ -35,6 +50,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/')\""]
       interval: 15s
