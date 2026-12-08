@@ -9,11 +9,19 @@ Idempotente: correrlo dos veces deja el mismo estado. Los módulos y
 plantillas se actualizan si su definición cambió; los template_modules
 también. Nada se borra.
 
-NO maneja tenant_modules (eso se crea por tenant al dar de alta).
+Además (S1-2) maneja el tenant legacy "motorepuesto": la tienda de repuestos
+original. `ensure_legacy_tenant` lo deja existiendo (la migración ya lo crea;
+sirve para bases vacías y para los tests, que truncan todo) y
+`seed_legacy_tenant` le carga sus tenant_modules desde la plantilla Repuestos.
+El resto de los tenants se crean con el flujo de alta (S1-3).
 """
 from app.database import SessionLocal
 from app.core import models_platform
 from app.core.catalog import MODULES, TEMPLATES
+from app.models import LEGACY_TENANT_ID, LEGACY_TENANT_SLUG
+
+LEGACY_TEMPLATE_NAME = "Repuestos"
+LEGACY_TENANT_NOMBRE = "MotoRepuesto SSI"
 
 
 def seed_catalog() -> None:
@@ -97,5 +105,85 @@ def seed_catalog() -> None:
             f"✓ Catálogo cargado: {n_modules} módulos, "
             f"{n_templates} plantillas, {n_template_modules} template_modules."
         )
+    finally:
+        db.close()
+
+
+# ── Tenant legacy (S1-2) ─────────────────────────────────────────────────────
+
+def ensure_legacy_tenant(db) -> models_platform.Tenant:
+    """
+    Garantiza que existan la plantilla "Repuestos" y el tenant legacy
+    (UUID fijo). Idempotente. Hace flush pero NO commit: el commit es del
+    llamador. No toca módulos ni template_modules (eso es seed_catalog).
+    """
+    tenant = db.get(models_platform.Tenant, LEGACY_TENANT_ID)
+    if tenant:
+        return tenant
+
+    tpl = db.query(models_platform.Template).filter(
+        models_platform.Template.name == LEGACY_TEMPLATE_NAME
+    ).first()
+    if not tpl:
+        tpl = models_platform.Template(
+            name=LEGACY_TEMPLATE_NAME,
+            description=TEMPLATES[LEGACY_TEMPLATE_NAME].description,
+        )
+        db.add(tpl)
+        db.flush()
+
+    tenant = models_platform.Tenant(
+        id=LEGACY_TENANT_ID,
+        slug=LEGACY_TENANT_SLUG,
+        nombre=LEGACY_TENANT_NOMBRE,
+        template_id=tpl.id,
+        status="active",
+    )
+    db.add(tenant)
+    db.flush()
+    return tenant
+
+
+def seed_legacy_tenant() -> None:
+    """
+    Carga los tenant_modules del tenant legacy a partir de la plantilla
+    Repuestos: 'on' si el estado es obligatorio/por_defecto, 'off' si no.
+
+    Solo inserta los que faltan: si alguien ya activó o apagó un módulo del
+    legacy, el seed no pisa esa decisión. Requiere seed_catalog() previo.
+    """
+    db = SessionLocal()
+    try:
+        tenant = ensure_legacy_tenant(db)
+
+        template_modules = db.query(models_platform.TemplateModule).filter(
+            models_platform.TemplateModule.template_id == tenant.template_id
+        ).all()
+        if not template_modules:
+            raise RuntimeError(
+                "La plantilla del tenant legacy no tiene módulos: "
+                "corré seed_catalog() antes de seed_legacy_tenant()."
+            )
+
+        existing = {
+            tm.module_id for tm in db.query(models_platform.TenantModule).filter(
+                models_platform.TenantModule.tenant_id == tenant.id
+            ).all()
+        }
+        for tm in template_modules:
+            if tm.module_id in existing:
+                continue
+            db.add(models_platform.TenantModule(
+                tenant_id=tenant.id,
+                module_id=tm.module_id,
+                status="on" if tm.status in ("obligatorio", "por_defecto") else "off",
+            ))
+        db.commit()
+
+        n_on = db.query(models_platform.TenantModule).filter(
+            models_platform.TenantModule.tenant_id == tenant.id,
+            models_platform.TenantModule.status == "on",
+        ).count()
+        print(f"✓ Tenant legacy '{tenant.slug}': {n_on} módulos ON.")
     finally:
         db.close()

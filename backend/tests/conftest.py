@@ -64,7 +64,7 @@ def migrated_db(test_database_url: str, db_engine):
 
 @pytest.fixture()
 def db(migrated_db: str, db_engine):
-    """Sesión SQLAlchemy. TRUNCATE todas las tablas antes del test."""
+    """Sesión SQLAlchemy. TRUNCATE todas las tablas antes del test y recrea el tenant legacy."""
     from app import models  # noqa: F401 — necesario para registrar modelos
 
     with db_engine.connect() as conn:
@@ -82,6 +82,12 @@ def db(migrated_db: str, db_engine):
     SessionLocal = sessionmaker(bind=db_engine)
     session = SessionLocal()
     try:
+        # El TRUNCATE también borró `tenants`/`templates`. Las tablas de negocio
+        # tienen tenant_id NOT NULL (S1-2), así que recreamos el tenant legacy
+        # (UUID fijo) para que los fixtures y tests puedan insertar filas.
+        from app.core.seeds import ensure_legacy_tenant
+        ensure_legacy_tenant(session)
+        session.commit()
         yield session
     finally:
         session.close()

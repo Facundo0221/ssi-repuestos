@@ -1,13 +1,38 @@
 """
 models.py — Modelos SQLAlchemy para MotorRepuesto SSI
 """
+import uuid
+
 from sqlalchemy import (
     Column, Integer, String, Numeric, Boolean,
-    ForeignKey, DateTime, Text, UniqueConstraint, CheckConstraint
+    ForeignKey, DateTime, Text, UniqueConstraint, CheckConstraint, text
 )
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import Base
+from app.core import models_platform  # noqa: F401 — registra `tenants` para la FK de tenant_id
+
+
+# ── TENANT LEGACY (puente S1-2 → S1-3) ────────────────────────────────────────
+# La tienda de repuestos original pasa a ser el tenant "motorepuesto", con un
+# UUID fijo para que la migración, los seeds y los tests hablen del mismo tenant.
+# Hasta S1-3 (filtro automático + JWT con `tid`) la columna `tenant_id` tiene
+# como server_default este tenant, así el código actual (ORM y SQL crudo)
+# sigue funcionando con un solo negocio. En S1-3 se quita ese default.
+LEGACY_TENANT_ID   = uuid.UUID("00000000-0000-4000-8000-000000000001")
+LEGACY_TENANT_SLUG = "motorepuesto"
+
+
+def _tenant_id_col() -> Column:
+    """Columna tenant_id de las tablas de negocio (una instancia por tabla)."""
+    return Column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+        server_default=text(f"'{LEGACY_TENANT_ID}'"),
+    )
 
 
 # ── LOCALES ───────────────────────────────────────────────────────────────────
@@ -15,6 +40,7 @@ class Local(Base):
     __tablename__ = "locales"
 
     id         = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     nombre     = Column(String(100), nullable=False)
     direccion  = Column(String(255))
     activo     = Column(Boolean, default=True)
@@ -30,7 +56,8 @@ class Usuario(Base):
     __tablename__ = "usuarios"
 
     id             = Column(Integer, primary_key=True, index=True)
-    username       = Column(String(50), unique=True, nullable=False, index=True)
+    tenant_id      = _tenant_id_col()
+    username       = Column(String(50), nullable=False, index=True)
     password_hash  = Column(String(255), nullable=False)
     nombre_real    = Column(String(100))
     rol            = Column(String(20), default="vendedor")   # root | gerente | vendedor
@@ -39,6 +66,7 @@ class Usuario(Base):
     creado_en      = Column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         CheckConstraint("rol IN ('root', 'gerente', 'vendedor')", name="usuarios_rol_check"),
+        UniqueConstraint("tenant_id", "username", name="uq_usuarios_tenant_username"),
     )
 
     local          = relationship("Local",   back_populates="usuarios")
@@ -52,6 +80,7 @@ class Categoria(Base):
     __tablename__ = "categorias"
 
     id           = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     nombre       = Column(String(100), nullable=False)
     descripcion  = Column(Text)
     icono        = Column(String(10))
@@ -65,6 +94,7 @@ class Subcategoria(Base):
     __tablename__ = "subcategorias"
 
     id           = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     nombre       = Column(String(100), nullable=False)
     categoria_id = Column(Integer, ForeignKey("categorias.id", ondelete="CASCADE"), nullable=False)
     creado_en    = Column(DateTime(timezone=True), server_default=func.now())
@@ -78,6 +108,7 @@ class Producto(Base):
     __tablename__ = "productos"
 
     id                = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     nombre            = Column(String(250), nullable=False)
     descripcion       = Column(Text)
 
@@ -97,7 +128,7 @@ class Producto(Base):
     moto_200          = Column(Boolean, default=False)
     marca             = Column(String(100))
     medida            = Column(String(50))
-    codigo_barras     = Column(String(100), unique=True)
+    codigo_barras     = Column(String(100))
 
     # Stock global (suma de todos los locales — se mantiene sincronizado)
     stock             = Column(Integer, default=0)
@@ -117,6 +148,10 @@ class Producto(Base):
     ajustes_stock     = relationship("AjusteStock",     back_populates="producto",
                                      cascade="all, delete-orphan")
 
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "codigo_barras", name="uq_productos_tenant_codigo_barras"),
+    )
+
 
 # ── STOCK POR LOCAL ───────────────────────────────────────────────────────────
 class StockLocal(Base):
@@ -132,6 +167,7 @@ class StockLocal(Base):
     )
 
     id          = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     producto_id = Column(Integer, ForeignKey("productos.id", ondelete="CASCADE"), nullable=False)
     local_id    = Column(Integer, ForeignKey("locales.id",   ondelete="CASCADE"), nullable=False)
     cantidad    = Column(Integer, default=0, nullable=False)
@@ -146,6 +182,7 @@ class AjusteStock(Base):
     __tablename__ = "ajuste_stock"
 
     id            = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     producto_id   = Column(Integer, ForeignKey("productos.id", ondelete="CASCADE"), nullable=False)
     local_id      = Column(Integer, ForeignKey("locales.id",   ondelete="SET NULL"), nullable=True)
     usuario_id    = Column(Integer, ForeignKey("usuarios.id",  ondelete="SET NULL"), nullable=True)
@@ -166,6 +203,7 @@ class PrecioHistorial(Base):
     __tablename__ = "precio_historial"
 
     id              = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     producto_id     = Column(Integer, ForeignKey("productos.id", ondelete="CASCADE"), nullable=False)
     usuario_id      = Column(Integer, ForeignKey("usuarios.id",  ondelete="SET NULL"), nullable=True)
     precio_anterior = Column(Numeric(10, 2), nullable=False)
@@ -181,6 +219,7 @@ class Venta(Base):
     __tablename__ = "ventas"
 
     id             = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     local_id       = Column(Integer, ForeignKey("locales.id",   ondelete="RESTRICT"), nullable=False)
     usuario_id     = Column(Integer, ForeignKey("usuarios.id",  ondelete="SET NULL"), nullable=True)
     total          = Column(Numeric(10, 2), nullable=False)
@@ -200,6 +239,7 @@ class VentaItem(Base):
     __tablename__ = "venta_items"
 
     id              = Column(Integer, primary_key=True, index=True)
+    tenant_id      = _tenant_id_col()
     venta_id        = Column(Integer, ForeignKey("ventas.id",    ondelete="CASCADE"), nullable=False)
     producto_id     = Column(Integer, ForeignKey("productos.id", ondelete="RESTRICT"), nullable=False)
     cantidad        = Column(Integer, nullable=False)

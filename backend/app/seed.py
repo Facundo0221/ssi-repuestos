@@ -12,12 +12,18 @@ import os
 
 from app.auth import hash_password
 from app.database import SessionLocal
-from app.core.seeds import seed_catalog
+from app.core.seeds import seed_catalog, seed_legacy_tenant, ensure_legacy_tenant
 from app import models
 
 
 def seed_root_user() -> None:
-    """Crea el usuario root si no existe. Falla si ROOT_PASSWORD no está configurada o es insegura."""
+    """
+    Crea el usuario root del tenant legacy si no existe. Falla si ROOT_PASSWORD
+    no está configurada o es insegura.
+
+    Desde S1-2 el root pertenece a un tenant (el legacy "motorepuesto"); el
+    username es único por tenant, no global.
+    """
     pw = os.getenv("ROOT_PASSWORD")
     if not pw:
         raise RuntimeError("ROOT_PASSWORD no está definida en .env de la raíz")
@@ -29,10 +35,13 @@ def seed_root_user() -> None:
 
     db = SessionLocal()
     try:
+        tenant = ensure_legacy_tenant(db)
         if not db.query(models.Usuario).filter(
-            models.Usuario.username == "root"
+            models.Usuario.tenant_id == tenant.id,
+            models.Usuario.username == "root",
         ).first():
             db.add(models.Usuario(
+                tenant_id=tenant.id,
                 username="root",
                 password_hash=hash_password(pw),
                 nombre_real="Administrador",
@@ -50,6 +59,7 @@ def seed_root_user() -> None:
 def seed_all() -> None:
     """Corre todos los seeds de producción. Idempotente."""
     seed_catalog()
+    seed_legacy_tenant()
     seed_root_user()
 
 
