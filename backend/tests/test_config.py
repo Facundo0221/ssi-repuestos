@@ -14,13 +14,17 @@ al importar el módulo. Un monkeypatch + reload no es confiable
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
-def _run_python(module: str, env_overrides: dict, cwd: str = "/app") -> subprocess.CompletedProcess:
+BACKEND_DIR = str(Path(__file__).resolve().parent.parent)
+
+
+def _run_python(module: str, env_overrides: dict, cwd: str = BACKEND_DIR) -> subprocess.CompletedProcess:
     """Corre `python -c "import <module>"` en un subprocess con env custom."""
     env = {**os.environ, **env_overrides}
     # Garantizar un DATABASE_URL válido para que el único guard

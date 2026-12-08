@@ -10,6 +10,7 @@ nueva, y el baseline quedó desactualizado.
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 
 def test_schema_alineado_contra_db_migrada():
@@ -23,7 +24,7 @@ def test_schema_alineado_contra_db_migrada():
         env=os.environ.copy(),
         capture_output=True,
         text=True,
-        cwd="/app",
+        cwd=Path(__file__).resolve().parent.parent,
     )
     assert r.returncode == 0, (
         f"check_schema falló con exit code {r.returncode}.\n"
