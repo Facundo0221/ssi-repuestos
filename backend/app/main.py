@@ -5,12 +5,20 @@ El esquema lo gestiona Alembic (migrations/) y los seeds corren desde
 el servicio `migrate` del compose. Este archivo solo declara la app.
 """
 import os
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.routers import auth, usuarios, locales, categorias, productos, ventas, importar
 
-STATIC_DIR = "/app/static/imagenes"
+STATIC_DIR = os.getenv(
+    "STATIC_DIR",
+    str(Path(__file__).resolve().parent.parent / "static" / "imagenes"),
+)
+STATIC_BASE = os.getenv(
+    "STATIC_BASE",
+    str(Path(__file__).resolve().parent.parent / "static"),
+)
 os.makedirs(STATIC_DIR, exist_ok=True)
 
 
@@ -31,7 +39,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-app.mount("/static", StaticFiles(directory="/app/static"), name="static")
+app.mount("/static", StaticFiles(directory=STATIC_BASE), name="static")
 
 app.include_router(auth.router)
 app.include_router(usuarios.router)

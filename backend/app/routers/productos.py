@@ -2,6 +2,7 @@
 routers/productos.py — CRUD de productos + margen + stock
 """
 import os, uuid, shutil
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import text as sql_text, or_
@@ -14,7 +15,10 @@ from app import models, schemas
 from app.auth import require_gerente, get_current_user
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
-UPLOAD_DIR = "/app/static/imagenes"
+UPLOAD_DIR = os.getenv(
+    "UPLOAD_DIR",
+    str(Path(__file__).resolve().parent.parent.parent / "static" / "imagenes"),
+)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # ── RUTAS FIJAS primero (antes de /{producto_id}) ─────────────────────────────
