@@ -1,0 +1,21 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# Solo errores reales, no estilo. El plan de S0-4 lo pide explícitamente.
+select = [
+    "F821",  # undefined name (habría atrapado el bug de IntegrityError)
+    "F811",  # redefinition of unused name
+    "E9",    # errores de sintaxis (E901, E902, E999)
+]

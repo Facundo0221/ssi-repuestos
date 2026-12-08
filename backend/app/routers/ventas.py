@@ -44,6 +44,7 @@ def _descontar_stock_local(db: Session, producto_id: int, local_id: int, cantida
         )
 
     sl.cantidad -= cantidad
+    db.flush()  # forzar UPDATE de stock_local antes del SELECT SUM
 
     # Sincronizar stock global
     db.execute(
@@ -75,6 +76,7 @@ def _devolver_stock_local(db: Session, producto_id: int, local_id: int, cantidad
             local_id=local_id,
             cantidad=cantidad,
         ))
+    db.flush()  # forzar INSERT/UPDATE de stock_local antes del SELECT SUM
 
     db.execute(
         sql_text("""

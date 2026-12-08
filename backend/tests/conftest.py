@@ -1,0 +1,166 @@
+"""
+conftest.py — Fixtures de pytest para los tests del backend.
+
+CRÍTICO: los tests SOLO corren contra bases cuyo nombre termine en `_test`.
+Esto evita que un test mal escrito borre la base de desarrollo (`motorespuesto`).
+"""
+import os
+from urllib.parse import urlparse
+
+import pytest
+
+
+# ── Guard de seguridad ─────────────────────────────────────────────────────
+# pytest_configure corre ANTES de colectar tests e importar conftest.
+
+def pytest_configure(config):
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        pytest.exit(
+            "ABORTADO: DATABASE_URL no configurada. "
+            "Definila en el entorno antes de correr los tests.",
+            returncode=1,
+        )
+    db_name = urlparse(url).path.lstrip("/")
+    if not db_name.endswith("_test"):
+        pytest.exit(
+            f"ABORTADO: la base '{db_name}' no termina en '_test'. "
+            f"Los tests SOLO pueden correr contra una base de pruebas "
+            f"(por ejemplo, 'motorespuesto_test').",
+            returncode=1,
+        )
+
+
+# ── Imports de app (después del guard) ────────────────────────────────────
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+from alembic import command
+from alembic.config import Config
+
+
+# ── Fixtures de sesión (se ejecutan una vez) ──────────────────────────────
+
+@pytest.fixture(scope="session")
+def test_database_url() -> str:
+    return os.getenv("DATABASE_URL")
+
+
+@pytest.fixture(scope="session")
+def db_engine(test_database_url: str):
+    engine = create_engine(test_database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def migrated_db(test_database_url: str, db_engine):
+    """Corre alembic upgrade head UNA VEZ por sesión. Idempotente."""
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "head")
+    return test_database_url
+
+
+# ── Fixture por test: TRUNCATE para aislamiento ──────────────────────────
+
+@pytest.fixture()
+def db(migrated_db: str, db_engine):
+    """Sesión SQLAlchemy. TRUNCATE todas las tablas antes del test."""
+    from app import models  # noqa: F401 — necesario para registrar modelos
+
+    with db_engine.connect() as conn:
+        result = conn.execute(text("""
+            SELECT tablename FROM pg_tables
+            WHERE schemaname = 'public' AND tablename != 'alembic_version'
+        """))
+        tables = [row[0] for row in result]
+        if tables:
+            conn.execute(text(
+                f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"
+            ))
+        conn.commit()
+
+    SessionLocal = sessionmaker(bind=db_engine)
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+# ── Cliente de FastAPI ───────────────────────────────────────────────────
+
+@pytest.fixture()
+def client(db):
+    """TestClient sin auth. get_db override para usar la sesión del test."""
+    from fastapi.testclient import TestClient
+    from app.database import get_db
+    from app.main import app
+
+    def _override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = _override_get_db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+# ── Usuarios de prueba ───────────────────────────────────────────────────
+
+ROOT_PASSWORD = "test_root_password_12345"
+GERENTE_PASSWORD = "test_gerente_password_12345"
+VENDEDOR_PASSWORD = "test_vendedor_password_12345"
+
+
+@pytest.fixture()
+def root_user(db):
+    from app import models
+    from app.auth import hash_password
+    u = models.Usuario(
+        username="root",
+        password_hash=hash_password(ROOT_PASSWORD),
+        nombre_real="Root Test",
+        rol="root",
+        activo=True,
+    )
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return u
+
+
+@pytest.fixture()
+def gerente_user(db):
+    from app import models
+    from app.auth import hash_password
+    u = models.Usuario(
+        username="gerente.test",
+        password_hash=hash_password(GERENTE_PASSWORD),
+        nombre_real="Gerente Test",
+        rol="gerente",
+        activo=True,
+    )
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return u
+
+
+@pytest.fixture()
+def root_token(client, root_user) -> str:
+    r = client.post("/auth/login", data={
+        "username": "root",
+        "password": ROOT_PASSWORD,
+    })
+    assert r.status_code == 200, f"Login root falló: {r.text}"
+    return r.json()["access_token"]
+
+
+@pytest.fixture()
+def gerente_token(client, gerente_user) -> str:
+    r = client.post("/auth/login", data={
+        "username": "gerente.test",
+        "password": GERENTE_PASSWORD,
+    })
+    assert r.status_code == 200, f"Login gerente falló: {r.text}"
+    return r.json()["access_token"]

@@ -1,0 +1,46 @@
+# docker-compose.test.yml — Tests locales del backend.
+#
+# Uso:
+#   docker compose -f docker-compose.test.yml run --rm tests
+#
+# Levanta Postgres, crea la base de test, corre pytest.
+# NO toca la base de desarrollo (valida que el nombre termine en _test).
+
+services:
+  db_test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:-motorespuesto}_test
+      POSTGRES_USER:     ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-motorespuesto}_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    tmpfs:
+      - /var/lib/postgresql/data   # en RAM, más rápido, se borra al bajar
+    networks:
+      - test_internal
+
+  tests:
+    build:
+      context: ./backend
+    env_file: ./.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db_test:5432/${POSTGRES_DB:-motorespuesto}_test
+    depends_on:
+      db_test:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app             # hot-reload de tests y código
+    working_dir: /app
+    command: sh -c "pip install -q -r requirements-dev.txt && pytest -v"
+    networks:
+      - test_internal
+
+networks:
+  test_internal:
+    name: motorespuesto_test_net
+    driver: bridge
