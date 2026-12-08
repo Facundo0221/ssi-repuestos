@@ -36,7 +36,7 @@ services:
     volumes:
       - ./backend:/app             # hot-reload de tests y código
     working_dir: /app
-    command: sh -c "pip install -q -r requirements-dev.txt && pytest -v"
+    entrypoint: ["sh", "-c", "pip install -q -r requirements-dev.txt && pytest \"$$@\"", "--"]
     networks:
       - test_internal
 

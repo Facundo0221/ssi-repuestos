@@ -32,3 +32,4 @@ backend/static/
 
 # Scripts locales de desarrollo (no se versionan)
 scripts/run-tests.sh
+backup_*.sql
