@@ -12,6 +12,7 @@ import os
 
 from app.auth import hash_password
 from app.database import SessionLocal
+from app.core.seeds import seed_catalog
 from app import models
 
 
@@ -48,6 +49,7 @@ def seed_root_user() -> None:
 
 def seed_all() -> None:
     """Corre todos los seeds de producción. Idempotente."""
+    seed_catalog()
     seed_root_user()
 
 

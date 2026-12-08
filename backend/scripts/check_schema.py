@@ -20,6 +20,7 @@ from sqlalchemy import create_engine
 
 from app.database import Base
 from app import models  # noqa: F401 — importa para popular Base.metadata
+from app.core import models_platform  # noqa: F401 — tablas de plataforma
 
 
 def main() -> int:

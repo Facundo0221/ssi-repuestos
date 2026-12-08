@@ -39,14 +39,31 @@ def test_schema_alineado_contra_db_migrada():
 
 
 def test_alembic_version_es_head():
-    """Verifica que la DB de test está en la última revisión de Alembic."""
+    """Verifica que la DB de test está en la última revisión de Alembic.
+
+    La revisión se obtiene dinámicamente del directorio de migraciones
+    (no hardcodeada), así el test no rompe cada vez que se agrega una
+    migración nueva.
+    """
     from sqlalchemy import create_engine, text
+    from alembic.script import ScriptDirectory
+    from alembic.config import Config
+
     url = os.getenv("DATABASE_URL")
     assert url, "DATABASE_URL no configurada"
+
+    # Head dinámico desde el directorio de migraciones
+    cfg = Config("alembic.ini")
+    script = ScriptDirectory.from_config(cfg)
+    head = script.get_current_head()
+    assert head is not None, "No se encontró ninguna revisión head en migrations/"
+
+    # Versión en la DB
     engine = create_engine(url)
     with engine.connect() as conn:
         result = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert result == "d5e4659cae45", (
-        f"alembic_version es {result}, se esperaba 'd5e4659cae45'. "
+
+    assert result == head, (
+        f"alembic_version es {result}, se esperaba {head} (head actual). "
         f"Corré 'alembic upgrade head' contra la DB de test."
     )

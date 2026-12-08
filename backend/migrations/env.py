@@ -5,7 +5,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.database import Base
-from app import models  # noqa: F401 — importa todas las clases para que Base.metadata las conozca
+from app import models
+from app.core import models_platform  # noqa: F401
 
 config = context.config
 

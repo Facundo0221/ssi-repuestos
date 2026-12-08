@@ -6,7 +6,7 @@ python_functions = ["test_*"]
 addopts = "-v --tb=short"
 filterwarnings = [
     # Solo ignoramos el de starlette (httpx deprecation). Otras deprecaciones sí queremos verlas.
-    "ignore::starlette._utils.StarletteDeprecationWarning",
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]
 
 [tool.ruff]
