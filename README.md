@@ -246,3 +246,16 @@ A partir de S1-1, el backend tiene una capa de plataforma separada de las tablas
 **Estado actual:** las tablas de plataforma existen y el catálogo está cargado, pero las tablas de negocio (`productos`, `ventas`, etc.) todavía **no** tienen `tenant_id`. Eso llega en S1-2.
 
 **Aislamiento:** por ahora es a nivel aplicación. RLS (Row-Level Security) llega en Sprint 2.
+
+### Aislamiento por tenant (S1-2)
+
+A partir de S1-2, las 10 tablas de negocio tienen `tenant_id` (UUID NOT NULL, FK a `tenants.id`).
+
+**Estado actual:** la columna existe y los datos existentes están en el tenant legacy `motorepuesto` (UUID fijo `00000000-0000-4000-8000-000000000001`). **El filtro automático por tenant, el login por slug y el JWT con `tid` llegan en S1-3.** Mientras tanto:
+
+- `tenant_id` tiene un `server_default` puente que apunta al legacy. Cualquier INSERT sin `tenant_id` explícito cae en el legacy.
+- **No dar de alta un segundo tenant real hasta S1-3.** El aislamiento no está aplicado todavía: una fila de un tenant puede referenciar datos de otro (por ejemplo, un producto con un local ajeno).
+- `usuarios.username` y `productos.codigo_barras` son únicos **por tenant**, no globales.
+- RLS llega en Sprint 2.
+
+En S1-3 se quita el `server_default` puente, se agrega el filtro automático (with_loader_criteria o similar) y el login pasa a requerir el código de negocio (slug).
