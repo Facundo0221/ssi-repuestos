@@ -234,3 +234,15 @@ Problemas conocidos
 
     SQLAlchemy 2.0.23 (el que fija requirements.txt) no arranca en Python 3.13. No subir la versión de Python de la imagen sin actualizar SQLAlchemy.
 
+
+## Plataforma (multi-tenant)
+
+A partir de S1-1, el backend tiene una capa de plataforma separada de las tablas de negocio:
+
+- `backend/app/core/models_platform.py` — `tenants`, `templates`, `modules`, `template_modules`, `tenant_modules`, `platform_users`
+- `backend/app/core/catalog.py` — 20 módulos (12 disponibles, 8 próximamente) + 3 plantillas (Repuestos, Venta de productos, Genérica)
+- `backend/app/core/seeds.py` — carga idempotente del catálogo (corre desde `migrate`)
+
+**Estado actual:** las tablas de plataforma existen y el catálogo está cargado, pero las tablas de negocio (`productos`, `ventas`, etc.) todavía **no** tienen `tenant_id`. Eso llega en S1-2.
+
+**Aislamiento:** por ahora es a nivel aplicación. RLS (Row-Level Security) llega en Sprint 2.
