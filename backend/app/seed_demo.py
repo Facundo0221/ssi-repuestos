@@ -8,6 +8,8 @@ Uso:
 """
 from app.database import SessionLocal
 from app import models
+from app.core.seeds import ensure_legacy_tenant
+from app.core.tenant import as_tenant
 
 
 CATEGORIAS = [
@@ -71,8 +73,13 @@ PRODUCTOS = [
 
 
 def seed_demo() -> None:
+    """Datos de ejemplo dentro del tenant legacy (motorepuesto)."""
     db = SessionLocal()
     try:
+        tenant = ensure_legacy_tenant(db)
+        db.commit()
+        as_tenant(db, tenant.id)
+
         for nombre, direccion in LOCALES:
             if not db.query(models.Local).filter(models.Local.nombre == nombre).first():
                 db.add(models.Local(nombre=nombre, direccion=direccion))

@@ -13,6 +13,7 @@ from decimal import Decimal
 from app.database import get_db
 from app import models, schemas
 from app.auth import require_gerente, get_current_user
+from app.core.tenant import as_tenant, resolve_active_tenant
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
 UPLOAD_DIR = os.getenv(
@@ -107,6 +108,7 @@ def listar_productos(
 # ── CATÁLOGO PÚBLICO (sin auth, sin precio_costo) ─────────────────────────────
 @router.get("/publico", response_model=list[schemas.ProductoPublico])
 def catalogo_publico(
+    negocio: str = Query(..., description="Código de negocio (slug)"),
     q: Optional[str] = Query(None),
     solo_oferta: bool = Query(False),
     solo_stock: bool = Query(True),
@@ -114,7 +116,14 @@ def catalogo_publico(
     limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    """Endpoint público para el catálogo — NO expone precio_costo ni margen."""
+    """Endpoint público para el catálogo — NO expone precio_costo ni margen.
+
+    Sin login no hay JWT, así que el negocio se indica por slug (`?negocio=`).
+    """
+    tenant = resolve_active_tenant(db, negocio)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+    as_tenant(db, tenant.id)
     query = db.query(models.Producto).filter(models.Producto.activo == True)
     if q:
         query = query.filter(models.Producto.nombre.ilike(f"%{q}%"))

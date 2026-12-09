@@ -1,6 +1,7 @@
 """
 auth.py — Autenticación JWT para MotorRepuesto SSI
 """
+import uuid
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
@@ -10,6 +11,8 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models
+from app.core import models_platform
+from app.core.tenant import as_tenant
 import os
 
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -50,6 +53,12 @@ def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> models.Usuario:
+    """
+    Valida el JWT y deja el tenant fijado en la sesión (`as_tenant`): desde acá
+    en adelante TODAS las consultas ORM de la request quedan filtradas por el
+    tenant del token. El token debe traer `tid` (los emitidos antes de S1-3a no
+    lo tienen y dejan de valer).
+    """
     exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Token inválido o expirado",
@@ -58,11 +67,25 @@ def get_current_user(
     try:
         payload  = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         username = payload.get("sub")
-        if not username:
+        tid      = payload.get("tid")
+        if not username or not tid:
             raise exc
-    except JWTError:
+        tenant_id = uuid.UUID(str(tid))
+    except (JWTError, ValueError):
         raise exc
 
+    # `tenants` es tabla de plataforma: no está filtrada por tenant.
+    tenant = db.get(models_platform.Tenant, tenant_id)
+    if not tenant:
+        raise exc
+    if tenant.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Negocio suspendido",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    as_tenant(db, tenant.id)
     user = db.query(models.Usuario).filter(
         models.Usuario.username == username,
         models.Usuario.activo   == True,

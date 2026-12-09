@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from app import models
 from app.core import models_platform
 from app.core.seeds import seed_catalog, seed_legacy_tenant
+from app.core.tenant import bypass_tenant
 from app.models import LEGACY_TENANT_ID, LEGACY_TENANT_SLUG
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -77,10 +78,11 @@ def test_fk_e_indice_de_tenant_id(db):
 
 
 def test_tenant_id_inexistente_rechazado_por_fk(db):
-    with pytest.raises(IntegrityError):
-        db.add(models.Local(nombre="Huérfano", tenant_id=uuid.uuid4()))
-        db.commit()
-    db.rollback()
+    with bypass_tenant(db):
+        with pytest.raises(IntegrityError):
+            db.add(models.Local(nombre="Huérfano", tenant_id=uuid.uuid4()))
+            db.commit()
+        db.rollback()
 
 
 # ── Tenant legacy y puente ───────────────────────────────────────────────
@@ -94,11 +96,14 @@ def test_tenant_legacy_existe(db):
 
 
 def test_orm_sin_tenant_id_cae_en_legacy(db):
-    local = models.Local(nombre="Local puente")
-    db.add(local)
-    db.commit()
-    db.refresh(local)
-    assert local.tenant_id == LEGACY_TENANT_ID
+    """Puente S1-2: sin tenant en la sesión, el server_default asigna el legacy.
+    (Con tenant en la sesión lo asigna before_flush: ver test_tenant_isolation.)"""
+    with bypass_tenant(db):
+        local = models.Local(nombre="Local puente")
+        db.add(local)
+        db.commit()
+        db.refresh(local)
+        assert local.tenant_id == LEGACY_TENANT_ID
 
 
 def test_sql_crudo_sin_tenant_id_cae_en_legacy(db):
@@ -122,10 +127,11 @@ def _usuario(tenant_id, username="admin"):
 
 def test_username_se_puede_repetir_en_otro_tenant(db):
     otro = _otro_tenant(db)
-    db.add(_usuario(LEGACY_TENANT_ID))
-    db.add(_usuario(otro.id))
-    db.commit()  # no debe levantar
-    n = db.query(models.Usuario).filter(models.Usuario.username == "admin").count()
+    with bypass_tenant(db):
+        db.add(_usuario(LEGACY_TENANT_ID))
+        db.add(_usuario(otro.id))
+        db.commit()  # no debe levantar
+        n = db.query(models.Usuario).filter(models.Usuario.username == "admin").count()
     assert n == 2
 
 
@@ -146,9 +152,10 @@ def _producto(tenant_id, codigo):
 
 def test_codigo_barras_se_puede_repetir_en_otro_tenant(db):
     otro = _otro_tenant(db)
-    db.add(_producto(LEGACY_TENANT_ID, "7790001"))
-    db.add(_producto(otro.id, "7790001"))
-    db.commit()  # no debe levantar
+    with bypass_tenant(db):
+        db.add(_producto(LEGACY_TENANT_ID, "7790001"))
+        db.add(_producto(otro.id, "7790001"))
+        db.commit()  # no debe levantar
 
 
 def test_codigo_barras_repetido_en_mismo_tenant_falla(db):
@@ -186,16 +193,17 @@ def test_seed_root_user_va_al_tenant_legacy(db, monkeypatch):
 def test_seed_root_no_choca_con_root_de_otro_tenant(db, monkeypatch):
     """Un 'root' en otro tenant no impide crear el root del legacy."""
     otro = _otro_tenant(db)
-    db.add(models.Usuario(tenant_id=otro.id, username="root",
-                          password_hash="x", rol="root"))
-    db.commit()
+    with bypass_tenant(db):
+        db.add(models.Usuario(tenant_id=otro.id, username="root",
+                              password_hash="x", rol="root"))
+        db.commit()
 
     monkeypatch.setenv("ROOT_PASSWORD", "una_password_larga_123")
     from app.seed import seed_root_user
     seed_root_user()
-    db.expire_all()
 
-    assert db.query(models.Usuario).filter(models.Usuario.username == "root").count() == 2
+    with bypass_tenant(db):
+        assert db.query(models.Usuario).filter(models.Usuario.username == "root").count() == 2
 
 
 def test_seed_legacy_tenant_modules(db):

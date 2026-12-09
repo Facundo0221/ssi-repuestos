@@ -13,6 +13,7 @@ import os
 from app.auth import hash_password
 from app.database import SessionLocal
 from app.core.seeds import seed_catalog, seed_legacy_tenant, ensure_legacy_tenant
+from app.core.tenant import as_tenant
 from app import models
 
 
@@ -36,6 +37,7 @@ def seed_root_user() -> None:
     db = SessionLocal()
     try:
         tenant = ensure_legacy_tenant(db)
+        as_tenant(db, tenant.id)  # S1-3a: las consultas a `usuarios` exigen tenant en la sesión
         if not db.query(models.Usuario).filter(
             models.Usuario.tenant_id == tenant.id,
             models.Usuario.username == "root",

@@ -241,6 +241,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
     <div class="login-logo">MOTOR<br>REPUESTO</div>
     <div class="login-sub">Panel de administración SSI</div>
     <div class="field"><label>URL de la API</label><input id="api-url" value="" placeholder="auto" readonly style="opacity:.5;cursor:not-allowed" title="La URL se configura via nginx"></div>
+    <div class="field"><label>Código de negocio</label><input id="l-negocio" placeholder="ej: motorepuesto" autocomplete="organization" autocapitalize="none" spellcheck="false"></div>
     <div class="field"><label>Usuario</label><input id="l-user" value="root" autocomplete="username"></div>
     <div class="field"><label>Contraseña</label><input id="l-pass" type="password" autocomplete="current-password"></div>
     <button class="btn btn-primary" style="width:100%;justify-content:center;font-size:15px;padding:11px" onclick="doLogin()">INGRESAR →</button>
@@ -957,11 +958,16 @@ async function doLogin(){
   $('l-err').textContent='';
   const btn=$('login-wall').querySelector('button.btn-primary');
   btn.disabled=true; btn.textContent='INGRESANDO...';
-  const body=new URLSearchParams({username:$('l-user').value,password:$('l-pass').value});
+  const negocio=$('l-negocio').value.trim().toLowerCase();
+  const body=new URLSearchParams({negocio,username:$('l-user').value,password:$('l-pass').value});
   try{
     const r=await fetch(API+'/auth/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
-    if(!r.ok) throw new Error('Usuario o contraseña incorrectos');
+    if(!r.ok){
+      const e=await r.json().catch(()=>({}));
+      throw new Error(typeof e.detail==='string'?e.detail:'Negocio, usuario o contraseña incorrectos');
+    }
     const d=await r.json();
+    try{localStorage.setItem('negocio',negocio);}catch(_){}
     token=d.access_token; me=d.usuario;
     saveSession();
     afterLogin();
@@ -972,6 +978,7 @@ async function doLogin(){
   }
 }
 if($('l-pass')) $('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+try{const n=localStorage.getItem('negocio'); if(n && $('l-negocio')) $('l-negocio').value=n;}catch(_){}
 
 function afterLogin(){
   $('login-wall').style.display='none';

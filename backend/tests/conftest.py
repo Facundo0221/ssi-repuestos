@@ -86,8 +86,13 @@ def db(migrated_db: str, db_engine):
         # tienen tenant_id NOT NULL (S1-2), así que recreamos el tenant legacy
         # (UUID fijo) para que los fixtures y tests puedan insertar filas.
         from app.core.seeds import ensure_legacy_tenant
+        from app.core.tenant import as_tenant, LEGACY_TENANT_ID
         ensure_legacy_tenant(session)
         session.commit()
+        # S1-3a: la sesión del test arranca "dentro" del tenant legacy. Los
+        # fixtures y tests insertan/consultan ahí sin repetir tenant_id; para
+        # ver otro tenant usan as_tenant(db, otro) o bypass_tenant(db).
+        as_tenant(session, LEGACY_TENANT_ID)
         yield session
     finally:
         session.close()
@@ -111,8 +116,39 @@ def client(db):
     app.dependency_overrides.clear()
 
 
+@pytest.fixture()
+def client_real(db, db_engine):
+    """
+    TestClient con UNA SESIÓN NUEVA POR REQUEST, como en producción.
+
+    El fixture `client` comparte la sesión del test entre requests, y un
+    request deja el tenant fijado para el siguiente: eso puede tapar un
+    get_current_user que no fije el tenant. Con este cliente cada request
+    arranca sin tenant, así que si la autenticación no lo fija, la falla
+    cerrada levanta TenantContextError. Usa `db` solo para sembrar datos.
+    """
+    from fastapi.testclient import TestClient
+    from app.database import get_db
+    from app.main import app
+
+    SessionReal = sessionmaker(bind=db_engine)
+
+    def _get_db():
+        s = SessionReal()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = _get_db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
 # ── Usuarios de prueba ───────────────────────────────────────────────────
 
+LEGACY_TENANT_SLUG = "motorepuesto"
 ROOT_PASSWORD = "test_root_password_12345"
 GERENTE_PASSWORD = "test_gerente_password_12345"
 VENDEDOR_PASSWORD = "test_vendedor_password_12345"
@@ -155,6 +191,7 @@ def gerente_user(db):
 @pytest.fixture()
 def root_token(client, root_user) -> str:
     r = client.post("/auth/login", data={
+        "negocio": LEGACY_TENANT_SLUG,
         "username": "root",
         "password": ROOT_PASSWORD,
     })
@@ -165,8 +202,52 @@ def root_token(client, root_user) -> str:
 @pytest.fixture()
 def gerente_token(client, gerente_user) -> str:
     r = client.post("/auth/login", data={
+        "negocio": LEGACY_TENANT_SLUG,
         "username": "gerente.test",
         "password": GERENTE_PASSWORD,
     })
     assert r.status_code == 200, f"Login gerente falló: {r.text}"
     return r.json()["access_token"]
+
+
+# ── Segundo tenant y fábrica de usuarios (S1-3a) ─────────────────────────
+
+@pytest.fixture()
+def tenant_b(db):
+    """Un segundo tenant ("negocio-b"), misma plantilla que el legacy."""
+    from app.core import models_platform
+    from app.core.tenant import LEGACY_TENANT_ID
+    legacy = db.get(models_platform.Tenant, LEGACY_TENANT_ID)
+    t = models_platform.Tenant(
+        slug="negocio-b", nombre="Negocio B", template_id=legacy.template_id,
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    return t
+
+
+@pytest.fixture()
+def make_usuario(db):
+    """
+    Fábrica: make_usuario(tenant_id, username, password, rol="gerente", nombre=None).
+    Inserta bajo bypass con tenant_id explícito, para poder crear usuarios de
+    cualquier tenant sin mover el tenant de la sesión del test.
+    """
+    from app import models
+    from app.auth import hash_password
+    from app.core.tenant import bypass_tenant
+
+    def _make(tenant_id, username, password, rol="gerente", nombre=None):
+        with bypass_tenant(db):
+            u = models.Usuario(
+                tenant_id=tenant_id, username=username,
+                password_hash=hash_password(password),
+                nombre_real=nombre or username, rol=rol, activo=True,
+            )
+            db.add(u)
+            db.commit()
+            db.refresh(u)
+        return u
+
+    return _make

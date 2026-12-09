@@ -12,6 +12,7 @@ import pytest
 
 from app import models
 from app.auth import hash_password
+from app.core.tenant import LEGACY_TENANT_SLUG
 
 
 GERENTE_PASSWORD = "test_gerente_password_12345"
@@ -66,6 +67,7 @@ def producto_con_costo(db):
 def test_aplicar_margen_registra_usuario_real(client, db, gerente_con_id_2, producto_con_costo):
     # Login como gerente
     r = client.post("/auth/login", data={
+        "negocio": LEGACY_TENANT_SLUG,
         "username": "gerente.test",
         "password": GERENTE_PASSWORD,
     })
