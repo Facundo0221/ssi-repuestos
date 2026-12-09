@@ -277,7 +277,7 @@ def upsert_productos(
                             (nombre, precio, precio_costo, codigo_barras, stock, stock_minimo, activo)
                         VALUES
                             (:nombre, :precio, :precio, :cod, 0, 0, true)
-                        ON CONFLICT (codigo_barras) DO UPDATE
+                        ON CONFLICT (tenant_id, codigo_barras) DO UPDATE
                             SET precio       = EXCLUDED.precio,
                                 precio_costo = EXCLUDED.precio_costo,
                                 activo       = true
@@ -675,7 +675,7 @@ def importar_excel_fila(
             sql_text("""
                 INSERT INTO productos(nombre,precio,precio_costo,codigo_barras,stock,stock_minimo,activo)
                 VALUES(:nom,:p,:p,:sku,0,0,true)
-                ON CONFLICT(codigo_barras) DO UPDATE
+                ON CONFLICT (tenant_id, codigo_barras) DO UPDATE
                   SET precio=EXCLUDED.precio, precio_costo=EXCLUDED.precio_costo, activo=true
             """), {"nom": fila.nombre[:250], "p": str(precio), "sku": sku}
         )
