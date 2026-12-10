@@ -95,25 +95,24 @@ def test_tenant_legacy_existe(db):
     assert t.template.name == "Repuestos"
 
 
-def test_orm_sin_tenant_id_cae_en_legacy(db):
-    """Puente S1-2: sin tenant en la sesión, el server_default asigna el legacy.
-    (Con tenant en la sesión lo asigna before_flush: ver test_tenant_isolation.)"""
+def test_orm_sin_tenant_id_falla_por_not_null(db):
+    """S1-3b: se quitó el server_default. Un INSERT sin tenant explícito
+    falla con IntegrityError (NOT NULL), no cae en el legacy silenciosamente."""
     with bypass_tenant(db):
-        local = models.Local(nombre="Local puente")
-        db.add(local)
+        with pytest.raises(IntegrityError):
+            db.add(models.Local(nombre="Local huérfano"))
+            db.commit()
+        db.rollback()
+
+
+def test_sql_crudo_sin_tenant_id_falla_por_not_null(db):
+    """S1-3b: se quitó el server_default. Un INSERT crudo sin tenant explícito
+    falla con IntegrityError (NOT NULL). El código de producción ya pasa :tid
+    explícito (ver test_sql_tenant_scope.py)."""
+    with pytest.raises(IntegrityError):
+        db.execute(text("INSERT INTO categorias (nombre) VALUES ('Cat cruda')"))
         db.commit()
-        db.refresh(local)
-        assert local.tenant_id == LEGACY_TENANT_ID
-
-
-def test_sql_crudo_sin_tenant_id_cae_en_legacy(db):
-    """Los INSERT crudos de importar.py/productos.py no mencionan tenant_id."""
-    db.execute(text("INSERT INTO categorias (nombre) VALUES ('Cat cruda')"))
-    db.commit()
-    tid = db.execute(text(
-        "SELECT tenant_id FROM categorias WHERE nombre = 'Cat cruda'"
-    )).scalar()
-    assert tid == LEGACY_TENANT_ID
+    db.rollback()
 
 
 # ── Unicidades por tenant ────────────────────────────────────────────────

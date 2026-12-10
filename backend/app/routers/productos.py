@@ -13,7 +13,7 @@ from decimal import Decimal
 from app.database import get_db
 from app import models, schemas
 from app.auth import require_gerente, get_current_user
-from app.core.tenant import as_tenant, resolve_active_tenant
+from app.core.tenant import as_tenant, resolve_active_tenant, require_tenant_id
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
 UPLOAD_DIR = os.getenv(
@@ -81,9 +81,10 @@ def listar_productos(
 
     # Si se filtra por local: obtener stock_local y filtrar/inyectar
     if local_id:
+        tid = require_tenant_id(db)
         sl_rows = db.execute(
-            sql_text("SELECT producto_id, cantidad FROM stock_local WHERE local_id = :lid"),
-            {"lid": local_id}
+            sql_text("SELECT producto_id, cantidad FROM stock_local WHERE local_id = :lid AND tenant_id = :tid"),
+            {"lid": local_id, "tid": tid}
         ).fetchall()
         stock_map = {r[0]: r[1] for r in sl_rows}
         if solo_stock:
@@ -242,8 +243,10 @@ def ajustar_stock(
     local_id_efectivo = data.local_id
     if not local_id_efectivo:
         # Sin local explícito: buscar el primer local activo
+        tid = require_tenant_id(db)
         primer_local = db.execute(
-            sql_text("SELECT id FROM locales WHERE activo = TRUE ORDER BY id LIMIT 1")
+            sql_text("SELECT id FROM locales WHERE activo = TRUE AND tenant_id = :tid ORDER BY id LIMIT 1"),
+            {"tid": tid}
         ).fetchone()
         if primer_local:
             local_id_efectivo = primer_local[0]
@@ -273,18 +276,19 @@ def ajustar_stock(
 
     # 2. Recalcular stock global como suma de todos los locales
     stock_antes = prod.stock
+    tid = require_tenant_id(db)
     resultado = db.execute(
         sql_text("""
             UPDATE productos
             SET stock = (
                 SELECT COALESCE(SUM(cantidad), 0)
                 FROM stock_local
-                WHERE producto_id = :pid
+                WHERE producto_id = :pid AND tenant_id = :tid
             )
-            WHERE id = :pid
+            WHERE id = :pid AND tenant_id = :tid
             RETURNING stock
         """),
-        {"pid": producto_id},
+        {"pid": producto_id, "tid": tid},
     ).fetchone()
     nuevo_stock = resultado[0] if resultado else prod.stock
     prod.stock = nuevo_stock  # mantener el objeto en sync
@@ -314,6 +318,7 @@ def stock_por_locales(
     Devuelve el stock de este producto en TODOS los locales activos.
     Si no existe registro en stock_local para un local, devuelve cantidad=0.
     """
+    tid = require_tenant_id(db)
     rows = db.execute(sql_text("""
         SELECT
             l.id AS local_id,
@@ -322,9 +327,10 @@ def stock_por_locales(
         LEFT JOIN stock_local sl
             ON sl.local_id = l.id
             AND sl.producto_id = :pid
-        WHERE l.activo = TRUE
+            AND sl.tenant_id = :tid
+        WHERE l.activo = TRUE AND l.tenant_id = :tid
         ORDER BY l.id
-    """), {"pid": producto_id}).fetchall()
+    """), {"pid": producto_id, "tid": tid}).fetchall()
 
     return [{"local_id": r[0], "cantidad": r[1]} for r in rows]
 
@@ -431,30 +437,40 @@ def aplicar_margen(
         raise HTTPException(status_code=400, detail="El margen debe ser mayor a 0")
 
     factor = 1 + body.margen_pct / 100
-    where = "activo = true"
-    params: dict = {"factor": factor, "margen_pct": body.margen_pct}
+    tid = require_tenant_id(db)
+    where = "activo = true AND tenant_id = :tid"
+    params: dict = {"factor": factor, "margen_pct": body.margen_pct, "tid": tid}
 
     if body.scope == "sin_oferta":
         where += " AND (precio_oferta IS NULL OR precio_oferta = 0)"
     elif body.scope == "categoria" and body.categoria_id:
-        where += " AND subcategoria_id = :cat_id"
+        # FIX: subcategoria_id es ID de subcategoría, no de categoría.
+        # El filtro original comparaba mal; ahora resuelve las subcategorías
+        # de la categoría, del mismo tenant.
+        where += (
+            " AND subcategoria_id IN ("
+            "SELECT id FROM subcategorias WHERE categoria_id = :cat_id AND tenant_id = :tid"
+            ")"
+        )
         params["cat_id"] = body.categoria_id
 
     # Paso 1: poblar precio_costo donde falte
     db.execute(sql_text(f"""
+        -- tenant-ok: filtro de tenant en {{where}} (AND tenant_id = :tid)
         UPDATE productos SET precio_costo = precio
         WHERE precio_costo IS NULL AND {where}
     """), params)
 
-    # Paso 2: historial
+    # Paso 2: historial (tenant_id explícito en el INSERT)
     db.execute(sql_text(f"""
-        INSERT INTO precio_historial (producto_id, precio_anterior, precio_nuevo, usuario_id)
-        SELECT id, precio, ROUND(precio_costo * :factor, 2), :uid
+        INSERT INTO precio_historial (producto_id, precio_anterior, precio_nuevo, usuario_id, tenant_id)
+        SELECT id, precio, ROUND(precio_costo * :factor, 2), :uid, :tid
         FROM productos WHERE {where}
     """), {**params, "uid": current_user.id})
 
     # Paso 3: actualizar precio + guardar margen_individual
     result = db.execute(sql_text(f"""
+        -- tenant-ok: filtro de tenant en {{where}} (AND tenant_id = :tid)
         UPDATE productos
         SET precio = ROUND(precio_costo * :factor, 2),
             margen_individual = :margen_pct

@@ -11,6 +11,7 @@ from decimal import Decimal
 from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_gerente
+from app.core.tenant import require_tenant_id
 
 router = APIRouter(prefix="/ventas", tags=["Ventas"])
 
@@ -46,18 +47,19 @@ def _descontar_stock_local(db: Session, producto_id: int, local_id: int, cantida
     sl.cantidad -= cantidad
     db.flush()  # forzar UPDATE de stock_local antes del SELECT SUM
 
-    # Sincronizar stock global
+    # Sincronizar stock global (filtrado por tenant)
+    tid = require_tenant_id(db)
     db.execute(
         sql_text("""
             UPDATE productos
             SET stock = (
                 SELECT COALESCE(SUM(cantidad), 0)
                 FROM stock_local
-                WHERE producto_id = :pid
+                WHERE producto_id = :pid AND tenant_id = :tid
             )
-            WHERE id = :pid
+            WHERE id = :pid AND tenant_id = :tid
         """),
-        {"pid": producto_id},
+        {"pid": producto_id, "tid": tid},
     )
 
 
@@ -78,16 +80,17 @@ def _devolver_stock_local(db: Session, producto_id: int, local_id: int, cantidad
         ))
     db.flush()  # forzar INSERT/UPDATE de stock_local antes del SELECT SUM
 
+    tid = require_tenant_id(db)
     db.execute(
         sql_text("""
             UPDATE productos
             SET stock = (
                 SELECT COALESCE(SUM(cantidad), 0)
-                FROM stock_local WHERE producto_id = :pid
+                FROM stock_local WHERE producto_id = :pid AND tenant_id = :tid
             )
-            WHERE id = :pid
+            WHERE id = :pid AND tenant_id = :tid
         """),
-        {"pid": producto_id},
+        {"pid": producto_id, "tid": tid},
     )
 
 
@@ -427,22 +430,24 @@ def ventas_por_mes(
     _: models.Usuario = Depends(require_gerente),
 ):
     """Últimos N meses de ventas — optimizado para gráficas del dashboard."""
-    where = "v.anulada = false"
-    params: dict = {}
+    tid = require_tenant_id(db)
+    where = "v.anulada = false AND v.tenant_id = :tid"
+    params: dict = {"tid": tid}
     if local_id:
         where += " AND v.local_id = :lid"
         params["lid"] = local_id
 
     rows = db.execute(sql_text(f"""
+        -- tenant-ok: filtro de tenant en {{where}} (AND v.tenant_id = :tid)
         SELECT
             TO_CHAR(DATE_TRUNC('month', v.creado_en), 'YYYY-MM') AS mes,
             COUNT(DISTINCT v.id)                                  AS cantidad,
             COALESCE(SUM(v.total), 0)                             AS monto
         FROM ventas v
         WHERE {where}
-          AND v.creado_en >= NOW() - INTERVAL '{meses} months'
+          AND v.creado_en >= NOW() - make_interval(months => :meses)
         GROUP BY 1
         ORDER BY 1
-    """), params).fetchall()
+    """), {**params, "meses": meses}).fetchall()
 
     return [{"mes": r[0], "cantidad": r[1], "monto": float(r[2])} for r in rows]

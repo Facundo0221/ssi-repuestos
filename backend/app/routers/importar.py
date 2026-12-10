@@ -21,6 +21,7 @@ from sqlalchemy import text as sql_text
 from app.database import get_db
 from app import models
 from app.auth import require_gerente
+from app.core.tenant import require_tenant_id
 
 log = logging.getLogger("importar")
 router = APIRouter(prefix="/importar", tags=["Importar"])
@@ -180,25 +181,26 @@ class ResultadoImportacion(BaseModel):
 # ─────────────────────────────────────────────
 def _upsert_stock_local(db, prod_id: int, local_id: int, cantidad: int):
     """Agrega cantidad a stock_local y recalcula productos.stock como suma."""
+    tid = require_tenant_id(db)
     db.execute(
         sql_text("""
-            INSERT INTO stock_local (producto_id, local_id, cantidad)
-            VALUES (:pid, :lid, :qty)
+            INSERT INTO stock_local (producto_id, local_id, cantidad, tenant_id)
+            VALUES (:pid, :lid, :qty, :tid)
             ON CONFLICT (producto_id, local_id)
             DO UPDATE SET cantidad = stock_local.cantidad + EXCLUDED.cantidad
         """),
-        {"pid": prod_id, "lid": local_id, "qty": cantidad},
+        {"pid": prod_id, "lid": local_id, "qty": cantidad, "tid": tid},
     )
     db.execute(
         sql_text("""
             UPDATE productos
             SET stock = (
                 SELECT COALESCE(SUM(cantidad), 0)
-                FROM stock_local WHERE producto_id = :pid
+                FROM stock_local WHERE producto_id = :pid AND tenant_id = :tid
             )
-            WHERE id = :pid
+            WHERE id = :pid AND tenant_id = :tid
         """),
-        {"pid": prod_id},
+        {"pid": prod_id, "tid": tid},
     )
 
 
@@ -220,10 +222,12 @@ def upsert_productos(
     unidades_ingresadas = 0
 
     # Resolver local destino: el indicado, o el primer local activo
+    tid = require_tenant_id(db)
     local_destino = local_id
     if not local_destino:
         row_l = db.execute(
-            sql_text("SELECT id FROM locales WHERE activo = TRUE ORDER BY id LIMIT 1")
+            sql_text("SELECT id FROM locales WHERE activo = TRUE AND tenant_id = :tid ORDER BY id LIMIT 1"),
+            {"tid": tid}
         ).fetchone()
         if row_l:
             local_destino = row_l[0]
@@ -236,8 +240,8 @@ def upsert_productos(
 
             # 1. Buscar si ya existe (incluyendo inactivos para reactivar)
             row = db.execute(
-                sql_text("SELECT id, precio FROM productos WHERE codigo_barras = :cod"),
-                {"cod": p.codigo}
+                sql_text("SELECT id, precio FROM productos WHERE codigo_barras = :cod AND tenant_id = :tid"),
+                {"cod": p.codigo, "tid": tid}
             ).fetchone()
 
             if row:
@@ -252,16 +256,16 @@ def upsert_productos(
                         sql_text("""
                             UPDATE productos
                             SET precio = :precio, precio_costo = :precio, activo = true
-                            WHERE id = :id
+                            WHERE id = :id AND tenant_id = :tid
                         """),
-                        {"precio": str(precio_nuevo), "id": prod_id}
+                        {"precio": str(precio_nuevo), "id": prod_id, "tid": tid}
                     )
                     db.execute(
                         sql_text("""
-                            INSERT INTO precio_historial (producto_id, precio_anterior, precio_nuevo, usuario_id)
-                            VALUES (:pid, :prev, :nuevo, :uid)
+                            INSERT INTO precio_historial (producto_id, precio_anterior, precio_nuevo, usuario_id, tenant_id)
+                            VALUES (:pid, :prev, :nuevo, :uid, :tid)
                         """),
-                        {"pid": prod_id, "prev": str(precio_actual), "nuevo": str(precio_nuevo), "uid": usuario_id}
+                        {"pid": prod_id, "prev": str(precio_actual), "nuevo": str(precio_nuevo), "uid": usuario_id, "tid": tid}
                     )
                     actualizados.append(p.codigo)
 
@@ -274,20 +278,20 @@ def upsert_productos(
                 db.execute(
                     sql_text("""
                         INSERT INTO productos
-                            (nombre, precio, precio_costo, codigo_barras, stock, stock_minimo, activo)
+                            (nombre, precio, precio_costo, codigo_barras, stock, stock_minimo, activo, tenant_id)
                         VALUES
-                            (:nombre, :precio, :precio, :cod, 0, 0, true)
+                            (:nombre, :precio, :precio, :cod, 0, 0, true, :tid)
                         ON CONFLICT (tenant_id, codigo_barras) DO UPDATE
                             SET precio       = EXCLUDED.precio,
                                 precio_costo = EXCLUDED.precio_costo,
                                 activo       = true
                     """),
-                    {"nombre": p.nombre, "precio": str(precio_nuevo), "cod": p.codigo}
+                    {"nombre": p.nombre, "precio": str(precio_nuevo), "cod": p.codigo, "tid": tid}
                 )
                 # Obtener id del producto recién insertado/existente
                 row2 = db.execute(
-                    sql_text("SELECT id FROM productos WHERE codigo_barras = :cod"),
-                    {"cod": p.codigo}
+                    sql_text("SELECT id FROM productos WHERE codigo_barras = :cod AND tenant_id = :tid"),
+                    {"cod": p.codigo, "tid": tid}
                 ).fetchone()
                 if row2 and local_destino:
                     _upsert_stock_local(db, row2[0], local_destino, cantidad_int)
@@ -621,17 +625,19 @@ def importar_excel_fila(
     sku    = fila.sku.strip()
 
     # Resolver local destino
+    tid = require_tenant_id(db)
     local_efectivo = fila.local_id
     if not local_efectivo:
         row_l = db.execute(
-            sql_text("SELECT id FROM locales WHERE activo = TRUE ORDER BY id LIMIT 1")
+            sql_text("SELECT id FROM locales WHERE activo = TRUE AND tenant_id = :tid ORDER BY id LIMIT 1"),
+            {"tid": tid}
         ).fetchone()
         if row_l:
             local_efectivo = row_l[0]
 
     row = db.execute(
-        sql_text("SELECT id, precio, stock FROM productos WHERE codigo_barras = :sku"),
-        {"sku": sku}
+        sql_text("SELECT id, precio, stock FROM productos WHERE codigo_barras = :sku AND tenant_id = :tid"),
+        {"sku": sku, "tid": tid}
     ).fetchone()
 
     if row:
@@ -641,47 +647,59 @@ def importar_excel_fila(
 
         if abs(float(precio_actual_d) - float(precio)) < 0.01:
             db.execute(
-                sql_text("UPDATE productos SET activo=true WHERE id=:id"),
-                {"id": prod_id}
+                sql_text("UPDATE productos SET activo=true WHERE id=:id AND tenant_id=:tid"),
+                {"id": prod_id, "tid": tid}
             )
             # Sin cambio de precio — solo stock_local y recalcular global
             if local_efectivo:
                 _upsert_stock_local(db, prod_id, local_efectivo, fila.cantidad)
             db.commit()
             # Leer stock actualizado
-            nuevo_stock = db.execute(sql_text("SELECT stock FROM productos WHERE id=:id"),{"id":prod_id}).fetchone()[0]
+            nuevo_stock = db.execute(
+                sql_text("SELECT stock FROM productos WHERE id=:id AND tenant_id=:tid"),
+                {"id": prod_id, "tid": tid}
+            ).fetchone()[0]
             return ExcelFilaResult(sku=sku, accion="sin_cambio", stock_nuevo=nuevo_stock)
         else:
             # Precio cambió — actualizar precio, stock_local y recalcular global
             db.execute(
                 sql_text("""
-                    UPDATE productos SET precio=:p, precio_costo=:p, activo=true WHERE id=:id
-                """), {"p": str(precio), "id": prod_id}
+                    UPDATE productos SET precio=:p, precio_costo=:p, activo=true WHERE id=:id AND tenant_id=:tid
+                """), {"p": str(precio), "id": prod_id, "tid": tid}
             )
             db.execute(
                 sql_text("""
-                    INSERT INTO precio_historial(producto_id,precio_anterior,precio_nuevo,usuario_id)
-                    VALUES(:pid,:prev,:nuevo,:uid)
-                """), {"pid": prod_id, "prev": str(precio_actual), "nuevo": str(precio), "uid": current_user.id}
+                    INSERT INTO precio_historial(producto_id,precio_anterior,precio_nuevo,usuario_id,tenant_id)
+                    VALUES(:pid,:prev,:nuevo,:uid,:tid)
+                """), {"pid": prod_id, "prev": str(precio_actual), "nuevo": str(precio), "uid": current_user.id, "tid": tid}
             )
             if local_efectivo:
                 _upsert_stock_local(db, prod_id, local_efectivo, fila.cantidad)
             db.commit()
-            nuevo_stock = db.execute(sql_text("SELECT stock FROM productos WHERE id=:id"),{"id":prod_id}).fetchone()[0]
+            nuevo_stock = db.execute(
+                sql_text("SELECT stock FROM productos WHERE id=:id AND tenant_id=:tid"),
+                {"id": prod_id, "tid": tid}
+            ).fetchone()[0]
             return ExcelFilaResult(sku=sku, accion="actualizado", stock_nuevo=nuevo_stock)
     else:
         # Producto nuevo — INSERT sin stock (stock_local lo maneja)
         db.execute(
             sql_text("""
-                INSERT INTO productos(nombre,precio,precio_costo,codigo_barras,stock,stock_minimo,activo)
-                VALUES(:nom,:p,:p,:sku,0,0,true)
+                INSERT INTO productos(nombre,precio,precio_costo,codigo_barras,stock,stock_minimo,activo,tenant_id)
+                VALUES(:nom,:p,:p,:sku,0,0,true,:tid)
                 ON CONFLICT (tenant_id, codigo_barras) DO UPDATE
                   SET precio=EXCLUDED.precio, precio_costo=EXCLUDED.precio_costo, activo=true
-            """), {"nom": fila.nombre[:250], "p": str(precio), "sku": sku}
+            """), {"nom": fila.nombre[:250], "p": str(precio), "sku": sku, "tid": tid}
         )
-        prod_row2 = db.execute(sql_text("SELECT id FROM productos WHERE codigo_barras=:s"),{"s":sku}).fetchone()
+        prod_row2 = db.execute(
+            sql_text("SELECT id FROM productos WHERE codigo_barras=:s AND tenant_id=:tid"),
+            {"s": sku, "tid": tid}
+        ).fetchone()
         if prod_row2 and local_efectivo:
             _upsert_stock_local(db, prod_row2[0], local_efectivo, fila.cantidad)
         db.commit()
-        nuevo_stock = fila.cantidad if not prod_row2 else db.execute(sql_text("SELECT stock FROM productos WHERE id=:id"),{"id":prod_row2[0]}).fetchone()[0]
+        nuevo_stock = fila.cantidad if not prod_row2 else db.execute(
+            sql_text("SELECT stock FROM productos WHERE id=:id AND tenant_id=:tid"),
+            {"id": prod_row2[0], "tid": tid}
+        ).fetchone()[0]
         return ExcelFilaResult(sku=sku, accion="insertado", stock_nuevo=nuevo_stock)

@@ -63,7 +63,6 @@ class TenantMixin:
             ForeignKey("tenants.id", ondelete="RESTRICT"),
             nullable=False,
             index=True,
-            server_default=text(f"'{LEGACY_TENANT_ID}'"),  # puente, se quita en S1-3b
         )
 
 
@@ -149,6 +148,25 @@ def resolve_active_tenant(session: Session, slug: str) -> Optional[models_platfo
         models_platform.Tenant.slug == slug.strip().lower(),
         models_platform.Tenant.status == "active",
     ).first()
+
+
+def require_tenant_id(session: Session) -> uuid.UUID:
+    """
+    Devuelve el tenant_id de la sesión. Levanta TenantContextError si no hay.
+
+    Para usar SIEMPRE en SQL crudo que toca tablas de negocio: el hook
+    `do_orm_execute` no intercepta `text()`, así que el filtro de tenant hay
+    que pasarlo explícito (AND tenant_id = :tid). Esta función es la forma de
+    fallar cerrado en SQL crudo, igual que el hook para ORM.
+    """
+    tid = session.info.get(TENANT_KEY)
+    if tid is None:
+        raise TenantContextError(
+            "SQL crudo sin tenant en la sesión. "
+            "Usá as_tenant(db, tenant_id) antes de ejecutar SQL que toca "
+            "tablas de negocio."
+        )
+    return tid
 
 
 # ── Hooks ────────────────────────────────────────────────────────────────────
