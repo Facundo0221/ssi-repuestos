@@ -11,8 +11,15 @@ Cubre:
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
+
+
+# Misma estrategia que S0-4b: derivar la ruta del repo desde __file__
+# para que funcione tanto en Docker (/app) como en GitHub Actions
+# (backend/). Nunca hardcodear /app en tests que spawneen subprocess.
+BACKEND_DIR = str(Path(__file__).resolve().parent.parent)
 
 
 def _run_cli(args: list[str], env: dict | None = None) -> subprocess.CompletedProcess:
@@ -23,7 +30,7 @@ def _run_cli(args: list[str], env: dict | None = None) -> subprocess.CompletedPr
         capture_output=True,
         text=True,
         env=base_env,
-        cwd="/app",
+        cwd=BACKEND_DIR,
     )
 
 
@@ -80,7 +87,7 @@ def test_sin_password_da_exit_1():
         [sys.executable, "-m", "app.scripts.cli_provision",
          "--slug", "test-cli-nopwd", "--nombre", "X",
          "--template", "genérica", "--admin-user", "admin"],
-        capture_output=True, text=True, env=env, cwd="/app",
+        capture_output=True, text=True, env=env, cwd=BACKEND_DIR,
     )
     assert r.returncode == 1
     assert "contraseña" in r.stderr.lower() or "password" in r.stderr.lower()
