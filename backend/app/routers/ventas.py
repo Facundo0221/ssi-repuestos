@@ -12,6 +12,7 @@ from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_gerente
 from app.core.tenant import require_tenant_id
+from app.core.modules import is_module_enabled
 
 router = APIRouter(prefix="/ventas", tags=["Ventas"])
 
@@ -28,7 +29,13 @@ def _descontar_stock_local(db: Session, producto_id: int, local_id: int, cantida
     """
     Descuenta stock del local específico y actualiza el stock global (suma).
     Lanza 400 si no hay suficiente stock en ese local.
+
+    S1-4: si el módulo `inventario` está OFF, es un no-op silencioso
+    (la pollería vende sin trackear stock por unidad).
     """
+    if not is_module_enabled(db, "inventario"):
+        return
+
     sl = db.query(models.StockLocal).filter(
         models.StockLocal.producto_id == producto_id,
         models.StockLocal.local_id    == local_id,
@@ -64,7 +71,14 @@ def _descontar_stock_local(db: Session, producto_id: int, local_id: int, cantida
 
 
 def _devolver_stock_local(db: Session, producto_id: int, local_id: int, cantidad: int):
-    """Devuelve stock al anular una venta."""
+    """
+    Devuelve stock al anular una venta.
+
+    S1-4: si el módulo `inventario` está OFF, es un no-op silencioso.
+    """
+    if not is_module_enabled(db, "inventario"):
+        return
+
     sl = db.query(models.StockLocal).filter(
         models.StockLocal.producto_id == producto_id,
         models.StockLocal.local_id    == local_id,

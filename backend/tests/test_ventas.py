@@ -13,6 +13,19 @@ import pytest
 from app import models
 
 
+@pytest.fixture(autouse=True)
+def _seed_catalog_para_ventas(db):
+    """
+    S1-4: los tests de ventas necesitan que el tenant legacy tenga
+    tenant_modules cargado (con `inventario` ON) para que
+    is_module_enabled() devuelva True y se descuente stock.
+    """
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
 @pytest.fixture()
 def local_con_stock(db):
     """Crea un local, un producto con stock 10 en ese local, y devuelve (local, producto, stock_local)."""
@@ -140,3 +153,177 @@ def test_venta_stock_insuficiente(client, db, local_con_stock, root_token):
         models.StockLocal.local_id == local.id,
     ).first()
     assert sl_db.cantidad == 10, f"stock local cambió pese al error: {sl_db.cantidad}"
+
+# ── Tests con tenant SIN inventario (S1-4) ──────────────────────────────
+
+@pytest.fixture()
+def tenant_sin_inventario(db):
+    """Tenant con plantilla 'Venta de productos' (inventario OFF)."""
+    from app.core.seeds import seed_catalog
+    from app.core.provisioning import provision_tenant
+    from app.core import models_platform
+    from app.core.tenant import bypass_tenant
+
+    seed_catalog()
+    r = provision_tenant(
+        db,
+        slug="polleria-ventas-test",
+        nombre="Pollería Ventas Test",
+        template_name="Venta de productos",
+        admin_username="admin",
+        admin_password="password-test-123",
+    )
+    yield r
+    # Cleanup
+    with bypass_tenant(db):
+        from app import models as app_models
+        # Borrar hijos primero
+        for M in (app_models.VentaItem, app_models.Venta,
+                  app_models.StockLocal, app_models.Producto,
+                  app_models.Subcategoria, app_models.Categoria,
+                  app_models.Usuario, app_models.Local):
+            db.query(M).filter(M.tenant_id == r.tenant_id).delete()
+        db.query(models_platform.TenantModule).filter(
+            models_platform.TenantModule.tenant_id == r.tenant_id
+        ).delete()
+        db.query(models_platform.Tenant).filter(
+            models_platform.Tenant.id == r.tenant_id
+        ).delete()
+        db.commit()
+
+
+@pytest.fixture()
+def polleria_token(client_real, tenant_sin_inventario):
+    """Login como admin de la pollería, devuelve JWT."""
+    r = client_real.post("/auth/login", data={
+        "username": "admin",
+        "password": "password-test-123",
+        "negocio": "polleria-ventas-test",
+    })
+    assert r.status_code == 200, f"Login pollería falló: {r.text}"
+    return r.json()["access_token"]
+
+
+def test_venta_sin_inventario_no_descuenta_stock(
+    client_real, db, tenant_sin_inventario, polleria_token
+):
+    """
+    S1-4: tenant con inventario OFF → vender NO descuenta stock.
+    El producto se crea con stock=0, no hay stock_local, y la venta no falla.
+    """
+    from app.core.tenant import as_tenant
+    from app import models
+
+    # Crear local + producto en el tenant de la pollería
+    with as_tenant(db, tenant_sin_inventario.tenant_id):
+        local = models.Local(nombre="Local Pollo", activo=True)
+        db.add(local)
+        db.flush()
+        prod = models.Producto(
+            nombre="Pollo entero", precio=3500, activo=True, stock=0,
+        )
+        db.add(prod)
+        db.commit()
+        db.refresh(prod)
+        prod_id = prod.id
+        local_id = local.id
+
+    # Crear venta como admin de la pollería
+    r = client_real.post(
+        f"/ventas/local/{local_id}",
+        headers={"Authorization": f"Bearer {polleria_token}"},
+        json={"items": [{"producto_id": prod_id, "cantidad": 1}]},
+    )
+    assert r.status_code == 201, f"Venta falló: {r.status_code} {r.text}"
+
+    # Verificar que el stock NO cambió (sigue 0, no -1)
+    db.expire_all()
+    with as_tenant(db, tenant_sin_inventario.tenant_id):
+        prod_db = db.query(models.Producto).filter(
+            models.Producto.id == prod_id
+        ).first()
+        sl_db = db.query(models.StockLocal).filter(
+            models.StockLocal.producto_id == prod_id,
+        ).first()
+
+    assert prod_db.stock == 0, f"stock cambió: {prod_db.stock}, esperaba 0"
+    assert sl_db is None, "stock_local no debería existir (inventario OFF)"
+
+
+def test_anular_sin_inventario_no_repone_stock(
+    client_real, db, tenant_sin_inventario, polleria_token
+):
+    """S1-4: tenant con inventario OFF → anular NO repone stock."""
+    from app.core.tenant import as_tenant
+    from app import models
+
+    # Crear local + producto
+    with as_tenant(db, tenant_sin_inventario.tenant_id):
+        local = models.Local(nombre="Local Pollo", activo=True)
+        db.add(local)
+        db.flush()
+        prod = models.Producto(
+            nombre="Pollo entero", precio=3500, activo=True, stock=0,
+        )
+        db.add(prod)
+        db.commit()
+        db.refresh(prod)
+        prod_id = prod.id
+        local_id = local.id
+
+    # Crear venta
+    r = client_real.post(
+        f"/ventas/local/{local_id}",
+        headers={"Authorization": f"Bearer {polleria_token}"},
+        json={"items": [{"producto_id": prod_id, "cantidad": 1}]},
+    )
+    assert r.status_code == 201
+    venta_id = r.json()["id"]
+
+    # Anular (gerente/root del tenant)
+    r = client_real.post(
+        f"/ventas/local/{local_id}/{venta_id}/anular",
+        headers={"Authorization": f"Bearer {polleria_token}"},
+        json={"motivo": "test"},
+    )
+    assert r.status_code == 200, f"Anular falló: {r.status_code} {r.text}"
+    assert r.json()["anulada"] is True
+
+    # Verificar que el stock NO cambió
+    db.expire_all()
+    with as_tenant(db, tenant_sin_inventario.tenant_id):
+        prod_db = db.query(models.Producto).filter(
+            models.Producto.id == prod_id
+        ).first()
+        sl_db = db.query(models.StockLocal).filter(
+            models.StockLocal.producto_id == prod_id,
+        ).first()
+
+    assert prod_db.stock == 0
+    assert sl_db is None
+
+
+def test_ajustar_stock_sin_inventario_403(
+    client_real, db, tenant_sin_inventario, polleria_token
+):
+    """S1-4: ajustar stock con inventario OFF → 403."""
+    from app.core.tenant import as_tenant
+    from app import models
+
+    with as_tenant(db, tenant_sin_inventario.tenant_id):
+        prod = models.Producto(
+            nombre="Pollo entero", precio=3500, activo=True, stock=0,
+        )
+        db.add(prod)
+        db.commit()
+        db.refresh(prod)
+        prod_id = prod.id
+
+    r = client_real.post(
+        f"/productos/{prod_id}/ajuste-stock",
+        headers={"Authorization": f"Bearer {polleria_token}"},
+        json={"cantidad": 10, "motivo": "test"},
+    )
+    assert r.status_code == 403, f"Esperaba 403, recibí {r.status_code}: {r.text}"
+    assert "inventario" in r.json().get("detail", "").lower()
+

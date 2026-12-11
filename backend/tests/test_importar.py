@@ -22,6 +22,19 @@ from app import models
 from app.routers.importar import Prod, upsert_productos
 
 
+@pytest.fixture(autouse=True)
+def _seed_catalog_para_importar(db):
+    """
+    S1-4: los tests de importación necesitan que el tenant legacy tenga
+    tenant_modules cargado (con `inventario` ON) para que
+    is_module_enabled() devuelva True y _upsert_stock_local() haga su trabajo.
+    """
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
 def _prod(codigo, nombre="Producto importado", cantidad=3, precio="100.00"):
     return Prod(
         codigo=codigo, nombre=nombre, cantidad=Decimal(cantidad),

@@ -14,6 +14,7 @@ from app.database import get_db
 from app import models, schemas
 from app.auth import require_gerente, get_current_user
 from app.core.tenant import as_tenant, resolve_active_tenant, require_tenant_id
+from app.core.modules import is_module_enabled
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
 UPLOAD_DIR = os.getenv(
@@ -231,7 +232,16 @@ def ajustar_stock(
     """
     Ajuste auditado. cantidad positiva=entrada, negativa=salida.
     Si se indica local_id, actualiza stock_local además del global.
+
+    S1-4: 403 si el módulo `inventario` está OFF (ajuste de stock es
+    una operación pura de inventario).
     """
+    if not is_module_enabled(db, "inventario"):
+        raise HTTPException(
+            status_code=403,
+            detail="Módulo de inventario no habilitado para este negocio",
+        )
+
     prod = db.query(models.Producto).filter(
         models.Producto.id == producto_id,
         models.Producto.activo == True,
@@ -317,7 +327,16 @@ def stock_por_locales(
     """
     Devuelve el stock de este producto en TODOS los locales activos.
     Si no existe registro en stock_local para un local, devuelve cantidad=0.
+
+    S1-4: 403 si el módulo `inventario` está OFF (stock por local es
+    una consulta de inventario).
     """
+    if not is_module_enabled(db, "inventario"):
+        raise HTTPException(
+            status_code=403,
+            detail="Módulo de inventario no habilitado para este negocio",
+        )
+
     tid = require_tenant_id(db)
     rows = db.execute(sql_text("""
         SELECT

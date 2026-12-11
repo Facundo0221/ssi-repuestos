@@ -22,6 +22,7 @@ from app.database import get_db
 from app import models
 from app.auth import require_gerente
 from app.core.tenant import require_tenant_id
+from app.core.modules import is_module_enabled
 
 log = logging.getLogger("importar")
 router = APIRouter(prefix="/importar", tags=["Importar"])
@@ -180,7 +181,15 @@ class ResultadoImportacion(BaseModel):
 #  sin importar el estado de la sesión SQLAlchemy
 # ─────────────────────────────────────────────
 def _upsert_stock_local(db, prod_id: int, local_id: int, cantidad: int):
-    """Agrega cantidad a stock_local y recalcula productos.stock como suma."""
+    """
+    Agrega cantidad a stock_local y recalcula productos.stock como suma.
+
+    S1-4: si el módulo `inventario` está OFF, es un no-op silencioso.
+    El producto se crea/actualiza igual (nombre, precio), pero sin stock.
+    """
+    if not is_module_enabled(db, "inventario"):
+        return
+
     tid = require_tenant_id(db)
     db.execute(
         sql_text("""
