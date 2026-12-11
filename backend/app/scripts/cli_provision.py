@@ -94,19 +94,22 @@ def _get_password(args) -> str:
 
 
 def _print_result(r: ProvisionResult) -> None:
+    """Imprime el resultado del provisioning (todos los campos son primitivos)."""
     print()
-    print(f"✅ Tenant '{r.tenant.slug}' creado exitosamente.")
+    print(f"✅ Tenant '{r.tenant_slug}' creado exitosamente.")
     print()
-    print(f"  Tenant ID:    {r.tenant.id}")
-    print(f"  Nombre:       {r.tenant.nombre}")
-    print(f"  Local:        {r.local_principal.nombre} (ID: {r.local_principal.id})")
-    print(f"  Admin user:   {r.admin_user.username} (ID: {r.admin_user.id})")
-    print(f"  Módulos ON:   {', '.join(r.modules_enabled) if r.modules_enabled else '(ninguno)'}")
-    print(f"  Módulos OFF:  {', '.join(r.modules_disabled) if r.modules_disabled else '(ninguno)'}")
+    print(f"  Tenant ID:    {r.tenant_id}")
+    print(f"  Nombre:       {r.tenant_nombre}")
+    print(f"  Local:        {r.local_nombre} (ID: {r.local_id})")
+    print(f"  Admin user:   {r.admin_username} (ID: {r.admin_user_id})")
+    mod_on = ', '.join(r.modules_enabled) if r.modules_enabled else '(ninguno)'
+    mod_off = ', '.join(r.modules_disabled) if r.modules_disabled else '(ninguno)'
+    print(f"  Módulos ON:   {mod_on}")
+    print(f"  Módulos OFF:  {mod_off}")
     print()
     print("  Login:")
-    print(f"    negocio: {r.tenant.slug}")
-    print(f"    usuario: {r.admin_user.username}")
+    print(f"    negocio: {r.tenant_slug}")
+    print(f"    usuario: {r.admin_username}")
     print(f"    (la contraseña que ingresaste)")
 
 

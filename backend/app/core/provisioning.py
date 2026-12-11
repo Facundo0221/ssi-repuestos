@@ -62,9 +62,23 @@ class InvalidNombreError(ProvisioningError):
 
 @dataclass
 class ProvisionResult:
-    tenant: models_platform.Tenant
-    admin_user: models.Usuario
-    local_principal: models.Local
+    """
+    Resultado del provisioning.
+
+    Solo contiene primitivos (no objetos ORM) porque el `with bypass_tenant`
+    interno hace expire_all() al salir, y acceder a atributos de objetos ORM
+    después levanta TenantContextError (no hay tenant ni bypass en la sesión).
+    """
+    tenant_id: uuid.UUID
+    tenant_slug: str
+    tenant_nombre: str
+    local_id: int
+    local_nombre: str
+    admin_user_id: int
+    admin_username: str
+    admin_rol: str
+    admin_activo: bool
+    admin_local_id: int
     modules_enabled: list[str] = field(default_factory=list)
     modules_disabled: list[str] = field(default_factory=list)
 
@@ -235,14 +249,26 @@ def provision_tenant(
             db.refresh(admin_user)
             db.refresh(local_principal)
 
+            # Extraer los primitivos ANTES de salir del `with bypass_tenant`,
+            # porque __exit__ hace expire_all() y después no podríamos
+            # acceder a los atributos sin un tenant en la sesión.
+            result = ProvisionResult(
+                tenant_id=tenant.id,
+                tenant_slug=tenant.slug,
+                tenant_nombre=tenant.nombre,
+                local_id=local_principal.id,
+                local_nombre=local_principal.nombre,
+                admin_user_id=admin_user.id,
+                admin_username=admin_user.username,
+                admin_rol=admin_user.rol,
+                admin_activo=admin_user.activo,
+                admin_local_id=admin_user.local_id,
+                modules_enabled=list(modules_enabled),
+                modules_disabled=list(modules_disabled),
+            )
+
         except Exception:
             db.rollback()
             raise
 
-    return ProvisionResult(
-        tenant=tenant,
-        admin_user=admin_user,
-        local_principal=local_principal,
-        modules_enabled=modules_enabled,
-        modules_disabled=modules_disabled,
-    )
+    return result

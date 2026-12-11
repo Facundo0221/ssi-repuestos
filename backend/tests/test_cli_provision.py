@@ -125,3 +125,44 @@ def test_dry_run_valida_ok():
     # Si el CLI no está disponible en el entorno del test, skip
     if "ModuleNotFoundError" in r.stderr or "No module named" in r.stderr:
         pytest.skip("CLI no disponible en este entorno")
+
+# ── Flujo exitoso completo (regresión de DetachedInstanceError) ─────────
+
+def test_flujo_exitoso_completo(db):
+    """
+    Regresión: el CLI debe imprimir el resultado sin DetachedInstanceError.
+
+    El bug original: _print_result() accedía a result.tenant.slug después de
+    db.close(), lo que levantaba DetachedInstanceError. Este test corre el
+    flujo completo (crear tenant + imprimir) y verifica que no falla.
+    """
+    # Asegurar catálogo cargado
+    from app.core.seeds import seed_catalog
+    seed_catalog()
+
+    # Correr el CLI como subprocess (como lo haría el usuario)
+    r = _run_cli([
+        "--slug", "test-cli-flujo",
+        "--nombre", "Test CLI Flujo",
+        "--template", "genérica",
+        "--admin-user", "admin-test",
+        "--admin-password", "password-seguro-123",
+    ])
+
+    # El CLI no debe fallar
+    assert r.returncode == 0, (
+        f"CLI falló con exit {r.returncode}\n"
+        f"stdout: {r.stdout}\n"
+        f"stderr: {r.stderr}"
+    )
+
+    # El output debe tener los datos del tenant
+    assert "test-cli-flujo" in r.stdout
+    assert "Test CLI Flujo" in r.stdout
+    assert "admin-test" in r.stdout
+    assert "Principal" in r.stdout
+
+    # NO debe tener DetachedInstanceError en stderr
+    assert "DetachedInstanceError" not in r.stderr
+    assert "Traceback" not in r.stderr
+
