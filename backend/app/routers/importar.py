@@ -25,6 +25,24 @@ from app.core.tenant import require_tenant_id
 from app.core.modules import is_module_enabled
 from app.core.modules import require_module
 
+
+
+def _a_decimal(valor, decimales: int = 3) -> Decimal:
+    """
+    Convierte un valor de Excel/JSON a Decimal sin arrastrar artefactos float.
+
+    openpyxl devuelve float para celdas numéricas (1.001 puede llegar como
+    1.0009999999999999). Redondeamos a `decimales` antes de construir el
+    Decimal, usando la representación string para no reintroducir el error.
+    """
+    if valor is None or valor == "":
+        return Decimal("0")
+    if isinstance(valor, Decimal):
+        return valor
+    if isinstance(valor, float):
+        return Decimal(str(round(valor, decimales)))
+    return Decimal(str(valor))
+
 log = logging.getLogger("importar")
 router = APIRouter(
     prefix="/importar",
@@ -233,7 +251,7 @@ def upsert_productos(
     insertados:   list[str] = []
     sin_cambio:   list[str] = []
     errores_db:   list[dict] = []
-    unidades_ingresadas = 0
+    unidades_ingresadas = Decimal("0")
 
     # Resolver local destino: el indicado, o el primer local activo
     tid = require_tenant_id(db)
@@ -249,8 +267,8 @@ def upsert_productos(
     for p in productos:
         try:
             precio_nuevo = p.precio_neto
-            cantidad_int = int(p.cantidad)
-            unidades_ingresadas += cantidad_int
+            cantidad_dec = _a_decimal(p.cantidad)  # S1-4b: no truncar
+            unidades_ingresadas += cantidad_dec
 
             # 1. Buscar si ya existe (incluyendo inactivos para reactivar)
             row = db.execute(
@@ -285,7 +303,7 @@ def upsert_productos(
 
                 # Actualizar stock_local y recalcular global
                 if local_destino:
-                    _upsert_stock_local(db, prod_id, local_destino, cantidad_int)
+                    _upsert_stock_local(db, prod_id, local_destino, cantidad_dec)
 
             else:
                 # Producto nuevo
@@ -308,7 +326,7 @@ def upsert_productos(
                     {"cod": p.codigo, "tid": tid}
                 ).fetchone()
                 if row2 and local_destino:
-                    _upsert_stock_local(db, row2[0], local_destino, cantidad_int)
+                    _upsert_stock_local(db, row2[0], local_destino, cantidad_dec)
                 insertados.append(p.codigo)
 
         except Exception as e:

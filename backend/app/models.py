@@ -1,6 +1,7 @@
 """
 models.py — Modelos SQLAlchemy para MotorRepuesto SSI
 """
+from decimal import Decimal
 from sqlalchemy import (
     Column, Integer, String, Numeric, Boolean,
     ForeignKey, DateTime, Text, UniqueConstraint, CheckConstraint
@@ -105,8 +106,9 @@ class Producto(TenantMixin, Base):
     codigo_barras     = Column(String(100))
 
     # Stock global (suma de todos los locales — se mantiene sincronizado)
-    stock             = Column(Integer, default=0)
-    stock_minimo      = Column(Integer, default=0)
+    stock             = Column(Numeric(10, 3), default=Decimal("0"))  # S1-4b
+    stock_minimo      = Column(Numeric(10, 3), default=Decimal("0"))  # S1-4b
+    unidad            = Column(String(20), nullable=False, default="unidad", server_default="unidad")
 
     activo            = Column(Boolean, default=True)
     creado_en         = Column(DateTime(timezone=True), server_default=func.now())
@@ -143,7 +145,7 @@ class StockLocal(TenantMixin, Base):
     id          = Column(Integer, primary_key=True, index=True)
     producto_id = Column(Integer, ForeignKey("productos.id", ondelete="CASCADE"), nullable=False)
     local_id    = Column(Integer, ForeignKey("locales.id",   ondelete="CASCADE"), nullable=False)
-    cantidad    = Column(Integer, default=0, nullable=False)
+    cantidad    = Column(Numeric(10, 3), default=Decimal("0"), nullable=False)  # S1-4b
 
     producto    = relationship("Producto", back_populates="stocks_locales")
     local       = relationship("Local",    back_populates="stocks")
@@ -158,9 +160,9 @@ class AjusteStock(TenantMixin, Base):
     producto_id   = Column(Integer, ForeignKey("productos.id", ondelete="CASCADE"), nullable=False)
     local_id      = Column(Integer, ForeignKey("locales.id",   ondelete="SET NULL"), nullable=True)
     usuario_id    = Column(Integer, ForeignKey("usuarios.id",  ondelete="SET NULL"), nullable=True)
-    cantidad      = Column(Integer, nullable=False)      # positivo=entrada, negativo=salida
-    stock_antes   = Column(Integer, nullable=False)
-    stock_despues = Column(Integer, nullable=False)
+    cantidad      = Column(Numeric(10, 3), nullable=False)  # S1-4b: Decimal (kg)
+    stock_antes   = Column(Numeric(10, 3), nullable=False)
+    stock_despues = Column(Numeric(10, 3), nullable=False)
     motivo        = Column(String(255))
     creado_en     = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -211,7 +213,7 @@ class VentaItem(TenantMixin, Base):
     id              = Column(Integer, primary_key=True, index=True)
     venta_id        = Column(Integer, ForeignKey("ventas.id",    ondelete="CASCADE"), nullable=False)
     producto_id     = Column(Integer, ForeignKey("productos.id", ondelete="RESTRICT"), nullable=False)
-    cantidad        = Column(Integer, nullable=False)
+    cantidad        = Column(Numeric(10, 3), nullable=False)  # S1-4b
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     subtotal        = Column(Numeric(10, 2), nullable=False)
     __table_args__ = (

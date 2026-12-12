@@ -4,7 +4,7 @@ schemas.py — Schemas Pydantic para MotorRepuesto SSI
 Separamos esquemas INTERNOS (con precio_costo) de PÚBLICOS (sin él)
 para no exponer márgenes al catálogo público.
 """
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, Field
 from decimal import Decimal
 from typing import Optional, List
 from datetime import datetime, date
@@ -38,7 +38,7 @@ class SubcategoriaOut(SubcategoriaBase):
 # ── STOCK POR LOCAL ───────────────────────────────────────────────────────────
 class StockLocalOut(BaseModel):
     local_id: int
-    cantidad: int
+    cantidad: Decimal  # S1-4b
     model_config = {"from_attributes": True}
 
 # ── PRODUCTOS ─────────────────────────────────────────────────────────────────
@@ -47,6 +47,7 @@ class ProductoBase(BaseModel):
     descripcion: Optional[str] = None
     precio: Decimal
     precio_oferta: Optional[Decimal] = None
+    unidad: str = "unidad"  # S1-4b
     imagen_url: Optional[str] = None
     subcategoria_id: Optional[int] = None
     moto_110: bool = False
@@ -84,6 +85,7 @@ class ProductoUpdate(BaseModel):
     margen_individual: Optional[Decimal] = None  # None=no tocó, 0=borrar, N=activo
     imagen_url: Optional[str] = None
     subcategoria_id: Optional[int] = None
+    unidad: Optional[str] = None  # S1-4b
     moto_110: Optional[bool] = None
     moto_150: Optional[bool] = None
     moto_200: Optional[bool] = None
@@ -110,7 +112,7 @@ class ProductoOut(ProductoBase):
     precio_costo: Optional[Decimal] = None
     margen_individual: Optional[Decimal] = None
     # FIX #3: stock_local expuesto cuando se filtra por local
-    stock_local: Optional[int] = None
+    stock_local: Optional[Decimal] = None  # S1-4b
     creado_en: datetime
     actualizado_en: datetime
     model_config = {"from_attributes": True}
@@ -149,7 +151,7 @@ class PrecioHistorialOut(BaseModel):
 
 # ── AJUSTE DE STOCK ───────────────────────────────────────────────────────────
 class AjusteStockCreate(BaseModel):
-    cantidad: int  # positivo=entrada, negativo=salida
+    cantidad: Decimal  # S1-4b: positivo=entrada, negativo=salida
     motivo: Optional[str] = None
     local_id: Optional[int] = None
 
@@ -157,9 +159,9 @@ class AjusteStockOut(BaseModel):
     id: int
     producto_id: int
     local_id: Optional[int] = None
-    cantidad: int
-    stock_antes: int
-    stock_despues: int
+    cantidad: Decimal  # S1-4b
+    stock_antes: Decimal
+    stock_despues: Decimal
     motivo: Optional[str] = None
     creado_en: datetime
     model_config = {"from_attributes": True}
@@ -241,12 +243,12 @@ class Token(BaseModel):
 # ── VENTAS ────────────────────────────────────────────────────────────────────
 class VentaItemCreate(BaseModel):
     producto_id: int
-    cantidad: int
+    cantidad: Decimal = Field(gt=0, max_digits=10, decimal_places=3)  # S1-4b
 
 class VentaItemOut(BaseModel):
     id: int
     producto_id: int
-    cantidad: int
+    cantidad: Decimal  # S1-4b
     precio_unitario: Decimal
     subtotal: Decimal
     model_config = {"from_attributes": True}

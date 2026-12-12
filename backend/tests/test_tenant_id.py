@@ -267,6 +267,27 @@ def test_migracion_backfill_y_downgrade_reversible(migrated_db, db_engine):
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     prev = "30acd9b75718"
 
+    # S1-4b (94decd83255f) no soporta downgrade a propósito. Para poder
+    # bajar a `prev` y testear el backfill de S1-2, revertimos el DDL de
+    # S1-4b manualmente (test data sin decimales → cast lossless) y
+    # stampeamos b1d4e2f8c506 (que sí tiene downgrade).
+    with db_engine.begin() as conn:
+        for tabla, columna in [
+            ("ajuste_stock", "cantidad"),
+            ("ajuste_stock", "stock_antes"),
+            ("ajuste_stock", "stock_despues"),
+            ("productos", "stock"),
+            ("productos", "stock_minimo"),
+            ("stock_local", "cantidad"),
+            ("venta_items", "cantidad"),
+        ]:
+            conn.execute(text(
+                f"ALTER TABLE {tabla} ALTER COLUMN {columna} "
+                f"TYPE integer USING {columna}::integer"
+            ))
+        conn.execute(text("ALTER TABLE productos DROP COLUMN unidad"))
+    command.stamp(cfg, "b1d4e2f8c506")
+
     try:
         command.downgrade(cfg, prev)
 

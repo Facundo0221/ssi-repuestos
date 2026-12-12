@@ -8,6 +8,7 @@ Verifica:
 
 No testea reportes ni cierre de caja (fuera del alcance de S0-4.5).
 """
+from decimal import Decimal
 import pytest
 
 from app import models
@@ -80,7 +81,7 @@ def test_venta_descuenta_stock(client, db, local_con_stock, root_token):
     venta = r.json()
     assert venta["local_id"] == local.id
     assert len(venta["items"]) == 1
-    assert venta["items"][0]["cantidad"] == 3
+    assert Decimal(venta["items"][0]["cantidad"]) == Decimal("3.000")
     # total puede serializarse como string por Decimal; normalizamos
     assert float(venta["total"]) == 3000.0
 
@@ -327,3 +328,62 @@ def test_ajustar_stock_sin_inventario_403(
     assert r.status_code == 403, f"Esperaba 403, recibí {r.status_code}: {r.text}"
     assert "inventario" in r.json().get("detail", "").lower()
 
+
+
+# ===========================================================================
+# S1-4b: cantidades decimales (venta por kg)
+# ===========================================================================
+
+def test_venta_kg_total_redondeado(client, db, local_con_stock, root_token):
+    """1,35 kg × $999,99 → ROUND_HALF_UP → $1349,99."""
+    from decimal import Decimal
+    local, prod, _ = local_con_stock
+    prod.precio = Decimal("999.99")
+    db.commit()
+
+    r = client.post(
+        f"/ventas/local/{local.id}",
+        headers={"Authorization": f"Bearer {root_token}"},
+        json={"items": [{"producto_id": prod.id, "cantidad": "1.35"}]},
+    )
+    assert r.status_code == 201, r.text
+    data = r.json()
+    assert Decimal(data["total"]) == Decimal("1349.99"), (
+        f"total={data['total']!r}, esperaba 1349.99 (HALF_UP de 1349.9865)"
+    )
+    assert Decimal(data["items"][0]["cantidad"]) == Decimal("1.350")
+
+
+def test_venta_kg_stock_decimal(client, db, local_con_stock, root_token):
+    """Stock 10,000 − 1,350 = 8,650 (Decimal exacto)."""
+    from decimal import Decimal
+    local, prod, _ = local_con_stock
+    r = client.post(
+        f"/ventas/local/{local.id}",
+        headers={"Authorization": f"Bearer {root_token}"},
+        json={"items": [{"producto_id": prod.id, "cantidad": "1.35"}]},
+    )
+    assert r.status_code == 201
+    db.expire_all()
+    from app import models
+    sl = db.query(models.StockLocal).filter_by(
+        producto_id=prod.id, local_id=local.id
+    ).one()
+    assert Decimal(sl.cantidad) == Decimal("8.650"), (
+        f"stock_local={sl.cantidad!r}, esperaba Decimal('8.650')"
+    )
+
+
+def test_venta_con_int_sigue_funcionando(client, db, local_con_stock, root_token):
+    """Regresión: cantidad 2 (int) → guarda '2.000', total correcto."""
+    from decimal import Decimal
+    local, prod, _ = local_con_stock
+    r = client.post(
+        f"/ventas/local/{local.id}",
+        headers={"Authorization": f"Bearer {root_token}"},
+        json={"items": [{"producto_id": prod.id, "cantidad": 2}]},
+    )
+    assert r.status_code == 201, r.text
+    data = r.json()
+    assert Decimal(data["items"][0]["cantidad"]) == Decimal("2.000")
+    assert Decimal(data["total"]) == Decimal("2000.00")
