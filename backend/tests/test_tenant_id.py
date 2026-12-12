@@ -267,11 +267,12 @@ def test_migracion_backfill_y_downgrade_reversible(migrated_db, db_engine):
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     prev = "30acd9b75718"
 
-    # S1-4b (94decd83255f) no soporta downgrade a propósito. Para poder
-    # bajar a `prev` y testear el backfill de S1-2, revertimos el DDL de
-    # S1-4b manualmente (test data sin decimales → cast lossless) y
-    # stampeamos b1d4e2f8c506 (que sí tiene downgrade).
+    # 94decd83255f (S1-4b numeric) tiene downgrade=NotImplementedError a
+    # propósito. Para poder bajar a `prev`, revertimos su DDL manualmente.
+    # También revertimos e5f6a7b8c9d0 (S1-5 plans) manualmente ANTES de
+    # stampear, porque si no, al re-upgradear `create_table("plans")` falla.
     with db_engine.begin() as conn:
+        # Reverse S1-4b: numeric → integer + drop unidad
         for tabla, columna in [
             ("ajuste_stock", "cantidad"),
             ("ajuste_stock", "stock_antes"),
@@ -285,7 +286,18 @@ def test_migracion_backfill_y_downgrade_reversible(migrated_db, db_engine):
                 f"ALTER TABLE {tabla} ALTER COLUMN {columna} "
                 f"TYPE integer USING {columna}::integer"
             ))
-        conn.execute(text("ALTER TABLE productos DROP COLUMN unidad"))
+        conn.execute(text("ALTER TABLE productos DROP COLUMN IF EXISTS unidad"))
+
+        # Reverse S1-5: drop plans table + tenants columns
+        conn.execute(text("ALTER TABLE tenants DROP COLUMN IF EXISTS trial_ends_at"))
+        conn.execute(text("ALTER TABLE tenants DROP COLUMN IF EXISTS settings"))
+        conn.execute(text("ALTER TABLE tenants DROP COLUMN IF EXISTS locale"))
+        conn.execute(text("ALTER TABLE tenants DROP COLUMN IF EXISTS currency"))
+        conn.execute(text("ALTER TABLE tenants DROP COLUMN IF EXISTS timezone"))
+        conn.execute(text("ALTER TABLE tenants DROP COLUMN IF EXISTS plan_id"))
+        conn.execute(text("DROP TABLE IF EXISTS plans"))
+
+    # Ahora el schema está consistente con b1d4e2f8c506
     command.stamp(cfg, "b1d4e2f8c506")
 
     try:

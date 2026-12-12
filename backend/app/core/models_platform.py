@@ -6,15 +6,33 @@ Acá viven las tablas que gestionan el SaaS: tenants, templates, modules.
 
 `platform_users` son los admins del panel (no los usuarios de un tenant).
 """
+from decimal import Decimal
 from sqlalchemy import (
-    Column, Integer, String, Boolean, ForeignKey, DateTime, Text,
+    Column, Integer, String, Numeric, Boolean,
+    ForeignKey, DateTime, Text,
     UniqueConstraint, CheckConstraint, text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.database import Base
+
+
+# ── PLANS ────────────────────────────────────────────────────────────────────
+class Plan(Base):
+    """Plan de suscripción (free/pro/business)."""
+    __tablename__ = "plans"
+
+    id               = Column(Integer, primary_key=True)
+    code             = Column(String(50), unique=True, nullable=False, index=True)
+    name             = Column(String(100), nullable=False)
+    price            = Column(Numeric(10, 2), nullable=False, default=Decimal("0"))
+    currency         = Column(String(3), nullable=False, server_default="ARS")
+    interval         = Column(String(20), nullable=False, server_default="monthly")
+    limits           = Column(JSONB, nullable=True)   # {"locales": N, "usuarios": N, "productos": N}
+    included_modules = Column(JSONB, nullable=True)   # ["ventas", "catalogo", ...]
+    creado_en        = Column(DateTime(timezone=True), server_default=func.now())
 
 
 # ── TENANTS ──────────────────────────────────────────────────────────────────
@@ -41,10 +59,17 @@ class Tenant(Base):
     nombre      = Column(String(100), nullable=False)
     template_id = Column(Integer, ForeignKey("templates.id", ondelete="RESTRICT"),
                          nullable=False)
-    status      = Column(String(20), nullable=False, server_default="active")
-    creado_en   = Column(DateTime(timezone=True), server_default=func.now())
+    status        = Column(String(20), nullable=False, server_default="active")
+    plan_id       = Column(Integer, ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
+    timezone      = Column(String(50), nullable=False, server_default="America/Argentina/Buenos_Aires")
+    currency      = Column(String(3), nullable=False, server_default="ARS")
+    locale        = Column(String(10), nullable=False, server_default="es-AR")
+    settings      = Column(JSONB, nullable=True)
+    trial_ends_at = Column(DateTime(timezone=True), nullable=True)
+    creado_en     = Column(DateTime(timezone=True), server_default=func.now())
 
     template        = relationship("Template", back_populates="tenants")
+    plan            = relationship("Plan")
     tenant_modules  = relationship("TenantModule", back_populates="tenant",
                                    cascade="all, delete-orphan")
 
