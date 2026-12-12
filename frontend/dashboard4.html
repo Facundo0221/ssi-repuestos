@@ -574,9 +574,9 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
       <div class="row-3">
         <div class="field">
           <label>Stock global <span style="font-family:var(--mono);font-size:9px;color:var(--muted)">(solo lectura)</span></label>
-          <input type="number" id="f-stock" value="0" min="0" disabled style="opacity:.5;cursor:not-allowed" title="Usá ± Stock para modificar el stock">
+          <input type="number" id="f-stock" value="0" min="0" step="0.001" disabled style="opacity:.5;cursor:not-allowed" title="Usá ± Stock para modificar el stock">
         </div>
-        <div class="field"><label>Stock mínimo</label><input type="number" id="f-stockmin" value="0" min="0" placeholder="Alerta bajo"></div>
+        <div class="field"><label>Stock mínimo</label><input type="number" id="f-stockmin" value="0" min="0" step="0.001" placeholder="Alerta bajo"></div>
         <div class="field"><label>Código de barras</label><input id="f-barcode" placeholder="EAN-13 o libre"></div>
       </div>
       <!-- Stock por local (solo en edición) -->
@@ -650,7 +650,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
       <div id="aj-info" class="info-msg"></div>
       <input type="hidden" id="aj-pid">
       <div class="row-2">
-        <div class="field"><label>Cantidad</label><input type="number" id="aj-qty" placeholder="+10 entrada / -3 salida"><div style="font-size:11px;color:var(--muted);margin-top:4px">Positivo=entrada · Negativo=salida/merma</div></div>
+        <div class="field"><label>Cantidad</label><input type="number" id="aj-qty" step="0.001" placeholder="+10 entrada / -3 salida"><div style="font-size:11px;color:var(--muted);margin-top:4px">Positivo=entrada · Negativo=salida/merma</div></div>
         <div class="field"><label>Local (opcional)</label><select id="aj-local"><option value="">— General —</option></select></div>
       </div>
       <div class="field"><label>Motivo</label><input id="aj-motivo" placeholder="Reposición, inventario, merma..."></div>
@@ -1300,7 +1300,7 @@ function renderCart(){
   list.innerHTML=cart.map((item,i)=>{
     const precio=parseFloat(item.prod.precio_oferta||item.prod.precio),sub=precio*item.qty;total+=sub;
     const sub_lbl=item.qty>1?`<div class="cart-sub">${fmt(precio)} c/u</div>`:'';
-    return `<div class="cart-item">${cartImgHtml(item.prod)}<div class="cart-name">${item.prod.nombre}<div class="cart-sub">${[item.prod.marca,item.prod.medida].filter(Boolean).join(' · ')}</div>${sub_lbl}</div><div class="cart-qty-wrap"><button onclick="changeQty(${i},-1)">−</button><input class="cart-qty-in" type="number" value="${item.qty}" min="1" max="${item.stockLocal}" onchange="setQty(${i},this.value)"><button onclick="changeQty(${i},1)">+</button></div><div class="cart-price">${fmt(sub)}</div><button class="cart-rm" onclick="removeCart(${i})">✕</button></div>`;
+    return `<div class="cart-item">${cartImgHtml(item.prod)}<div class="cart-name">${item.prod.nombre}<div class="cart-sub">${[item.prod.marca,item.prod.medida].filter(Boolean).join(' · ')}</div>${sub_lbl}</div><div class="cart-qty-wrap"><button onclick="changeQty(${i},-1)">−</button><input class="cart-qty-in" type="number" value="${item.qty}" min="0.001" step="0.001" max="${item.stockLocal}" onchange="setQty(${i},this.value)"><button onclick="changeQty(${i},1)">+</button></div><div class="cart-price">${fmt(sub)}</div><button class="cart-rm" onclick="removeCart(${i})">✕</button></div>`;
   }).join('');
   $('cart-total').textContent=fmt(total);
   $('cart-count').textContent=cart.length+' item'+(cart.length!==1?'s':'');
