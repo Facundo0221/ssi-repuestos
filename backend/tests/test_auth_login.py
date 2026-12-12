@@ -41,6 +41,16 @@ def usuarios(db, tenant_b, make_usuario):
 
 # ── Login ────────────────────────────────────────────────────────────────
 
+@pytest.fixture(autouse=True)
+def _seed_modules_legacy(db):
+    """S1-5: routers gateados con require_module devuelven 403 sin módulos.
+    test_auth_login pega a /productos en un test → necesita catálogo seedeado."""
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
 def test_login_ok_y_token_con_tid(client, usuarios):
     r = _post(client, "motorepuesto", "ana", PASS_A)
     assert r.status_code == 200, r.text

@@ -23,9 +23,14 @@ from app import models
 from app.auth import require_gerente
 from app.core.tenant import require_tenant_id
 from app.core.modules import is_module_enabled
+from app.core.modules import require_module
 
 log = logging.getLogger("importar")
-router = APIRouter(prefix="/importar", tags=["Importar"])
+router = APIRouter(
+    prefix="/importar",
+    tags=["Importar"],
+    dependencies=[Depends(require_module("importacion"))],
+)
 
 
 def to_dec(s: str) -> Decimal:

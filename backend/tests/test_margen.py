@@ -64,6 +64,15 @@ def producto_con_costo(db):
     return prod
 
 
+@pytest.fixture(autouse=True)
+def _seed_modules_legacy(db):
+    """S1-5: routers gateados con require_module devuelven 403 sin módulos."""
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
 def test_aplicar_margen_registra_usuario_real(client, db, gerente_con_id_2, producto_con_costo):
     # Login como gerente
     r = client.post("/auth/login", data={

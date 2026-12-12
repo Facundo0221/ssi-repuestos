@@ -15,10 +15,13 @@ En S1-5 esto se convierte en dependency de FastAPI (`Depends(require_module)`)
 y se le agrega caché. En S1-4 leemos de DB directo: la query es O(1)
 por el índice único (tenant_id, module_id).
 """
+from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core import models_platform
-from app.core.tenant import require_tenant_id
+from app.core.tenant import require_tenant_id, TENANT_KEY
+from app.database import get_db
+from app.auth import get_current_user
 
 
 def is_module_enabled(db: Session, module_name: str) -> bool:
@@ -40,3 +43,36 @@ def is_module_enabled(db: Session, module_name: str) -> bool:
         models_platform.TenantModule.status == "on",
     ).first()
     return row is not None
+
+# ---------------------------------------------------------------------------
+# S1-5: dependency de FastAPI para gatear routers por módulo
+# ---------------------------------------------------------------------------
+
+def require_module(module_name: str):
+    """
+    Dependency factory: 403 module_disabled si el módulo está OFF para el
+    tenant en sesión.
+
+    - Depends(get_current_user) primero: garantiza db.info[TENANT_KEY] seteado
+      antes de consultar tenant_modules (si no, is_module_enabled lanza
+      TenantContextError).
+    - Cache per-request en db.info["_module_cache"]: el db de get_db es
+      per-request (yield + finally close), así que no hay leak entre requests.
+    - Fail-closed: is_module_enabled ya devuelve False para módulos no
+      configurados → 403. No se toca esa lógica.
+    - El closure lleva _module_name para que el test de red de seguridad
+      (tests/test_require_module.py) pueda auditar los routers.
+    """
+    def _dep(
+        db: Session = Depends(get_db),
+        _user=Depends(get_current_user),
+    ) -> None:
+        cache = db.info.setdefault("_module_cache", {})
+        if module_name not in cache:
+            cache[module_name] = is_module_enabled(db, module_name)
+        if not cache[module_name]:
+            raise HTTPException(status_code=403, detail="module_disabled")
+
+    _dep._module_name = module_name
+    return _dep
+

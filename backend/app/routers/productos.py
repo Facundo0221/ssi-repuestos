@@ -14,7 +14,7 @@ from app.database import get_db
 from app import models, schemas
 from app.auth import require_gerente, get_current_user
 from app.core.tenant import as_tenant, resolve_active_tenant, require_tenant_id
-from app.core.modules import is_module_enabled
+from app.core.modules import is_module_enabled, require_module
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
 UPLOAD_DIR = os.getenv(
@@ -25,7 +25,7 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # ── RUTAS FIJAS primero (antes de /{producto_id}) ─────────────────────────────
 
-@router.get("/barcode/{codigo}", response_model=schemas.ProductoMinimo)
+@router.get("/barcode/{codigo}", response_model=schemas.ProductoMinimo, dependencies=[Depends(require_module("catalogo"))])
 def buscar_por_barcode(
     codigo: str,
     db: Session = Depends(get_db),
@@ -41,7 +41,7 @@ def buscar_por_barcode(
     return prod
 
 # ── LISTAR ────────────────────────────────────────────────────────────────────
-@router.get("/", response_model=list[schemas.ProductoOut])
+@router.get("/", response_model=list[schemas.ProductoOut], dependencies=[Depends(require_module("catalogo"))])
 def listar_productos(
     q: Optional[str] = Query(None),
     subcategoria_id: Optional[int] = Query(None),
@@ -134,7 +134,7 @@ def catalogo_publico(
     return query.offset(skip).limit(limit).all()
 
 # ── OBTENER UNO ───────────────────────────────────────────────────────────────
-@router.get("/{producto_id}", response_model=schemas.ProductoOut)
+@router.get("/{producto_id}", response_model=schemas.ProductoOut, dependencies=[Depends(require_module("catalogo"))])
 def obtener_producto(
     producto_id: int,
     db: Session = Depends(get_db),
@@ -146,7 +146,7 @@ def obtener_producto(
     return prod
 
 # ── CREAR ─────────────────────────────────────────────────────────────────────
-@router.post("/", response_model=schemas.ProductoOut, status_code=201)
+@router.post("/", response_model=schemas.ProductoOut, status_code=201, dependencies=[Depends(require_module("catalogo"))])
 def crear_producto(
     data: schemas.ProductoCreate,
     db: Session = Depends(get_db),
@@ -168,7 +168,7 @@ def crear_producto(
     return nuevo
 
 # ── ACTUALIZAR ────────────────────────────────────────────────────────────────
-@router.patch("/{producto_id}", response_model=schemas.ProductoOut)
+@router.patch("/{producto_id}", response_model=schemas.ProductoOut, dependencies=[Depends(require_module("catalogo"))])
 def actualizar_producto(
     producto_id: int,
     data: schemas.ProductoUpdate,
@@ -198,7 +198,7 @@ def actualizar_producto(
     return prod
 
 # ── ELIMINAR (soft delete) ────────────────────────────────────────────────────
-@router.delete("/{producto_id}", status_code=204)
+@router.delete("/{producto_id}", status_code=204, dependencies=[Depends(require_module("catalogo"))])
 def eliminar_producto(
     producto_id: int,
     db: Session = Depends(get_db),
@@ -211,7 +211,7 @@ def eliminar_producto(
     db.commit()
 
 # ── HISTORIAL DE PRECIOS ──────────────────────────────────────────────────────
-@router.get("/{producto_id}/historial-precios", response_model=list[schemas.PrecioHistorialOut])
+@router.get("/{producto_id}/historial-precios", response_model=list[schemas.PrecioHistorialOut], dependencies=[Depends(require_module("catalogo"))])
 def historial_precios(
     producto_id: int,
     db: Session = Depends(get_db),
@@ -222,7 +222,7 @@ def historial_precios(
     ).order_by(models.PrecioHistorial.creado_en.desc()).all()
 
 # ── AJUSTE MANUAL DE STOCK ────────────────────────────────────────────────────
-@router.post("/{producto_id}/ajuste-stock", response_model=schemas.AjusteStockOut)
+@router.post("/{producto_id}/ajuste-stock", response_model=schemas.AjusteStockOut, dependencies=[Depends(require_module("catalogo"))])
 def ajustar_stock(
     producto_id: int,
     data: schemas.AjusteStockCreate,
@@ -318,7 +318,7 @@ def ajustar_stock(
     return ajuste
 
 # ── STOCK POR LOCAL ───────────────────────────────────────────────────────────
-@router.get("/{producto_id}/stock-locales", response_model=list[schemas.StockLocalOut])
+@router.get("/{producto_id}/stock-locales", response_model=list[schemas.StockLocalOut], dependencies=[Depends(require_module("catalogo"))])
 def stock_por_locales(
     producto_id: int,
     db: Session = Depends(get_db),
@@ -354,7 +354,7 @@ def stock_por_locales(
     return [{"local_id": r[0], "cantidad": r[1]} for r in rows]
 
 # ── IMAGEN LOCAL ──────────────────────────────────────────────────────────────
-@router.post("/{producto_id}/imagen-local", response_model=schemas.ProductoOut)
+@router.post("/{producto_id}/imagen-local", response_model=schemas.ProductoOut, dependencies=[Depends(require_module("catalogo"))])
 async def subir_imagen_local(
     producto_id: int,
     file: UploadFile = File(...),
@@ -395,7 +395,7 @@ async def subir_imagen_local(
     return prod
 
 # Alias para compatibilidad con código anterior
-@router.post("/{producto_id}/imagen", response_model=schemas.ProductoOut)
+@router.post("/{producto_id}/imagen", response_model=schemas.ProductoOut, dependencies=[Depends(require_module("catalogo"))])
 async def subir_imagen_compat(
     producto_id: int,
     file: UploadFile = File(...),
@@ -408,7 +408,7 @@ async def subir_imagen_compat(
 class ImagenUrlBody(BaseModel):
     imagen_url: Optional[str] = None
 
-@router.patch("/{producto_id}/imagen-url", response_model=schemas.ProductoOut)
+@router.patch("/{producto_id}/imagen-url", response_model=schemas.ProductoOut, dependencies=[Depends(require_module("catalogo"))])
 def actualizar_imagen_url(
     producto_id: int,
     body: ImagenUrlBody,
@@ -440,7 +440,7 @@ class MargenResult(BaseModel):
     actualizados: int
     margen_pct: float
 
-@router.post("/aplicar-margen", response_model=MargenResult)
+@router.post("/aplicar-margen", response_model=MargenResult, dependencies=[Depends(require_module("catalogo"))])
 def aplicar_margen(
     body: MargenRequest,
     db: Session = Depends(get_db),

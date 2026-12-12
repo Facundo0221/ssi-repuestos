@@ -4,8 +4,13 @@ from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app import models, schemas
 from app.auth import hash_password, require_root
+from app.core.modules import require_module
 
-router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
+router = APIRouter(
+    prefix="/usuarios",
+    tags=["Usuarios"],
+    dependencies=[Depends(require_module("usuarios"))],
+)
 
 
 @router.get("/", response_model=list[schemas.UsuarioOut], dependencies=[Depends(require_root)])

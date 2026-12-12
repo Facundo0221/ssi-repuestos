@@ -55,6 +55,15 @@ def _nombres(db):
 
 # ── SELECT ───────────────────────────────────────────────────────────────
 
+@pytest.fixture(autouse=True)
+def _seed_modules_legacy(db):
+    """S1-5: routers gateados con require_module devuelven 403 sin módulos."""
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
 def test_select_solo_ve_el_tenant_de_la_sesion(db, datos):
     # Se alterna A, B, A para descartar que el filtro quede cacheado.
     assert _nombres(db) == ["A1", "A2"]

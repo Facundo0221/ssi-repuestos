@@ -9,6 +9,19 @@ estos tests fallan.
 """
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _seed_modules_legacy(db):
+    """S1-5: routers gateados con require_module devuelven 403 sin módulos.
+    Seedea catálogo + tenant_modules ON para el legacy."""
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
 def test_locales_sin_token(client):
     r = client.get("/locales/")
     assert r.status_code == 401, f"Esperado 401, recibido {r.status_code}: {r.text}"

@@ -13,8 +13,13 @@ from app import models, schemas
 from app.auth import get_current_user, require_gerente
 from app.core.tenant import require_tenant_id
 from app.core.modules import is_module_enabled
+from app.core.modules import require_module
 
-router = APIRouter(prefix="/ventas", tags=["Ventas"])
+router = APIRouter(
+    prefix="/ventas",
+    tags=["Ventas"],
+    dependencies=[Depends(require_module("ventas"))],
+)
 
 
 def _verificar_acceso_local(usuario: models.Usuario, local_id: int):

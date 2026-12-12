@@ -3,8 +3,13 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.auth import require_gerente, get_current_user
+from app.core.modules import require_module
 
-router = APIRouter(prefix="/categorias", tags=["Categorías"])
+router = APIRouter(
+    prefix="/categorias",
+    tags=["Categorías"],
+    dependencies=[Depends(require_module("catalogo"))],
+)
 
 
 @router.get("/", response_model=list[schemas.CategoriaOut])

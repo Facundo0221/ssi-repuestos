@@ -214,16 +214,36 @@ def gerente_token(client, gerente_user) -> str:
 
 @pytest.fixture()
 def tenant_b(db):
-    """Un segundo tenant ("negocio-b"), misma plantilla que el legacy."""
+    """Un segundo tenant ("negocio-b"), misma plantilla que el legacy.
+
+    S1-5: copia template_modules a tenant_modules (mismo status que el template).
+    Sin esto, los endpoints gateados con require_module devuelven 403 y los
+    tests de aislamiento pasan falsamente (ambos 403).
+    """
     from app.core import models_platform
-    from app.core.tenant import LEGACY_TENANT_ID
-    legacy = db.get(models_platform.Tenant, LEGACY_TENANT_ID)
-    t = models_platform.Tenant(
-        slug="negocio-b", nombre="Negocio B", template_id=legacy.template_id,
-    )
-    db.add(t)
-    db.commit()
-    db.refresh(t)
+    from app.core.tenant import LEGACY_TENANT_ID, bypass_tenant
+
+    with bypass_tenant(db):
+        legacy = db.get(models_platform.Tenant, LEGACY_TENANT_ID)
+        t = models_platform.Tenant(
+            slug="negocio-b", nombre="Negocio B", template_id=legacy.template_id,
+        )
+        db.add(t)
+        db.flush()
+
+        # Copiar template_modules → tenant_modules
+        tms = db.query(models_platform.TemplateModule).filter(
+            models_platform.TemplateModule.template_id == legacy.template_id
+        ).all()
+        for tm in tms:
+            enabled = tm.status in ("obligatorio", "por_defecto")
+            db.add(models_platform.TenantModule(
+                tenant_id=t.id,
+                module_id=tm.module_id,
+                status="on" if enabled else "off",
+            ))
+        db.commit()
+        db.refresh(t)
     return t
 
 
