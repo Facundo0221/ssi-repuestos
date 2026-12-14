@@ -187,3 +187,69 @@ def seed_legacy_tenant() -> None:
         print(f"✓ Tenant legacy '{tenant.slug}': {n_on} módulos ON.")
     finally:
         db.close()
+
+
+# ── Plans (S1 Parte 2) ────────────────────────────────────────────────────
+
+_PLANS = [
+    {
+        "code": "free",
+        "name": "Free",
+        "price": "0",
+        "limits": {"locales": 1, "usuarios": 2, "productos": 50},
+        "included_modules": ["usuarios", "catalogo", "ventas"],
+    },
+    {
+        "code": "pro",
+        "name": "Pro",
+        "price": "5000",
+        "limits": {"locales": 5, "usuarios": 10, "productos": 1000},
+        "included_modules": [
+            "usuarios", "auditoria", "catalogo", "locales", "inventario",
+            "ventas", "cierre_caja", "reportes", "historial_precios",
+        ],
+    },
+    {
+        "code": "business",
+        "name": "Business",
+        "price": "15000",
+        "limits": None,
+        "included_modules": None,  # todos los disponibles
+    },
+]
+
+
+def seed_plans() -> None:
+    """
+    Upsert idempotente de planes (free / pro / business).
+
+    - free:     1 local, 2 usuarios, 50 productos (módulos básicos)
+    - pro:      5 locales, 10 usuarios, 1000 productos (todos disponibles)
+    - business: sin límites, todos los módulos
+    """
+    from decimal import Decimal
+
+    db = SessionLocal()
+    try:
+        for p in _PLANS:
+            existing = db.query(models_platform.Plan).filter(
+                models_platform.Plan.code == p["code"]
+            ).first()
+            if existing:
+                existing.name = p["name"]
+                existing.price = Decimal(p["price"])
+                existing.limits = p["limits"]
+                existing.included_modules = p["included_modules"]
+            else:
+                db.add(models_platform.Plan(
+                    code=p["code"],
+                    name=p["name"],
+                    price=Decimal(p["price"]),
+                    limits=p["limits"],
+                    included_modules=p["included_modules"],
+                ))
+        db.commit()
+        n = db.query(models_platform.Plan).count()
+        print(f"✓ Planes cargados: {n} ({', '.join(p['code'] for p in _PLANS)})")
+    finally:
+        db.close()

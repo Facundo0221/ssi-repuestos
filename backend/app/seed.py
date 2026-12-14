@@ -12,7 +12,7 @@ import os
 
 from app.auth import hash_password
 from app.database import SessionLocal
-from app.core.seeds import seed_catalog, seed_legacy_tenant, ensure_legacy_tenant
+from app.core.seeds import seed_catalog, seed_legacy_tenant, ensure_legacy_tenant, seed_plans
 from app.core.tenant import as_tenant
 from app import models
 
@@ -61,6 +61,7 @@ def seed_root_user() -> None:
 def seed_all() -> None:
     """Corre todos los seeds de producción. Idempotente."""
     seed_catalog()
+    seed_plans()
     seed_legacy_tenant()
     seed_root_user()
 
