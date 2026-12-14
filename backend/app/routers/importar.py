@@ -44,6 +44,8 @@ def _a_decimal(valor, decimales: int = 3) -> Decimal:
     return Decimal(str(valor))
 
 log = logging.getLogger("importar")
+from app.core.validators import validar_local
+
 router = APIRouter(
     prefix="/importar",
     tags=["Importar"],
@@ -357,6 +359,10 @@ async def importar_pdf_factura(
     db: Session = Depends(get_db),
     current_user: models.Usuario = Depends(require_gerente),
 ):
+    # S1-3d: el local destino debe ser de este tenant (404 si no), antes de leer el PDF
+    if local_id:
+        validar_local(db, local_id)
+
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="El archivo debe ser un PDF (.pdf)")
 
@@ -658,6 +664,11 @@ def importar_excel_fila(
 
     # Resolver local destino
     tid = require_tenant_id(db)
+
+    # S1-3d: el local de la fila debe ser de este tenant (404 si no)
+    if fila.local_id:
+        validar_local(db, fila.local_id)
+
     local_efectivo = fila.local_id
     if not local_efectivo:
         row_l = db.execute(

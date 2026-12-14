@@ -229,8 +229,8 @@ def test_require_module_usa_cache_en_db_info(db, tenant_todos_off):
         dep(db=db)
     assert ei.value.status_code == 403
 
-    assert "catalogo" in db.info["_module_cache"]
-    assert db.info["_module_cache"]["catalogo"] is False
+    assert any(k[1] == "catalogo" for k in db.info["_module_cache"])  # S1-3d: clave (tenant, modulo)
+    assert [v for k, v in db.info["_module_cache"].items() if k[1] == "catalogo"] == [False]  # S1-3d: clave (tenant, modulo)
 
     # Segunda llamada: usa cache, sigue lanzando 403 sin query
     with pytest.raises(HTTPException):

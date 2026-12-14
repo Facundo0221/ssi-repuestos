@@ -104,3 +104,95 @@ def test_aplicar_margen_registra_usuario_real(client, db, gerente_con_id_2, prod
         f"recibido {h.usuario_id}. Si es 1, el bug del '1' hardcodeado volvió."
     )
     assert h.usuario_id != 1, "usuario_id=1 es el bug original (root hardcodeado)"
+
+
+# ── S1-3d: validaciones de aplicar-margen ────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _seed_modulos_s13d(db):
+    """Tras el TRUNCATE por test el legacy queda sin tenant_modules: sin este seed
+    todo endpoint gateado responde 403 module_disabled (mismo patrón que test_ventas.py)."""
+    from app.core.seeds import seed_catalog, seed_legacy_tenant
+    seed_catalog()
+    seed_legacy_tenant()
+    return db
+
+
+def _auth_s13d(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_aplicar_margen_scope_invalido(client, gerente_token):
+    r = client.post("/productos/aplicar-margen",
+                    json={"margen_pct": 40, "scope": "cualquiera"},
+                    headers=_auth_s13d(gerente_token))
+    assert r.status_code == 400, r.text
+
+
+def test_aplicar_margen_categoria_sin_id(client, gerente_token):
+    r = client.post("/productos/aplicar-margen",
+                    json={"margen_pct": 40, "scope": "categoria"},
+                    headers=_auth_s13d(gerente_token))
+    assert r.status_code == 400, r.text
+
+
+def test_aplicar_margen_categoria_inexistente(client, gerente_token):
+    r = client.post("/productos/aplicar-margen",
+                    json={"margen_pct": 40, "scope": "categoria", "categoria_id": 999999},
+                    headers=_auth_s13d(gerente_token))
+    assert r.status_code == 404, r.text
+
+
+def test_aplicar_margen_supera_tope(client, gerente_token):
+    r = client.post("/productos/aplicar-margen",
+                    json={"margen_pct": 1000.01, "scope": "todos"},
+                    headers=_auth_s13d(gerente_token))
+    assert r.status_code == 400, r.text
+
+
+def test_aplicar_margen_999_ok(client, db, gerente_token):
+    """999% -> 200: el mayor margen que hoy cabe en margen_individual numeric(5,2)."""
+    from decimal import Decimal
+    from sqlalchemy import text
+    from app.core.tenant import as_tenant, LEGACY_TENANT_ID
+    from app.models import Producto
+
+    as_tenant(db, LEGACY_TENANT_ID)
+    p = Producto(nombre="Margen 999", precio=Decimal("100.00"), precio_costo=Decimal("10.00"))
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    p_id = p.id
+
+    r = client.post("/productos/aplicar-margen",
+                    json={"margen_pct": 999, "scope": "todos"},
+                    headers=_auth_s13d(gerente_token))
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    fila = db.execute(text("SELECT precio FROM productos WHERE id = :pid"), {"pid": p_id}).fetchone()
+    assert Decimal(fila.precio) == Decimal("109.90")
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "margen_individual es numeric(5,2) (max 999.99): margen_pct=1000 desborda. "
+    "Se arregla ensanchando la columna en S1-3e; entonces este test pasa y hay que quitar el xfail."))
+def test_aplicar_margen_tope_1000_exacto(client, db, gerente_token):
+    from decimal import Decimal
+    from sqlalchemy import text
+    from app.core.tenant import as_tenant, LEGACY_TENANT_ID
+    from app.models import Producto
+
+    as_tenant(db, LEGACY_TENANT_ID)
+    p = Producto(nombre="Margen 1000", precio=Decimal("100.00"), precio_costo=Decimal("10.00"))
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    p_id = p.id
+
+    r = client.post("/productos/aplicar-margen",
+                    json={"margen_pct": 1000, "scope": "todos"},
+                    headers=_auth_s13d(gerente_token))
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    fila = db.execute(text("SELECT precio FROM productos WHERE id = :pid"), {"pid": p_id}).fetchone()
+    assert Decimal(fila.precio) == Decimal("110.00")

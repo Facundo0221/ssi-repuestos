@@ -11,9 +11,9 @@ Fail-closed: si el módulo no está configurado en `tenant_modules`, se
 asume OFF. Si no hay tenant en la sesión, lanza TenantContextError
 (mismo patrón que require_tenant_id).
 
-En S1-5 esto se convierte en dependency de FastAPI (`Depends(require_module)`)
-y se le agrega caché. En S1-4 leemos de DB directo: la query es O(1)
-por el índice único (tenant_id, module_id).
+`require_module(nombre)` (más abajo) es la dependency de FastAPI que gatea routers
+(403 module_disabled) y cachea el resultado por (tenant, módulo) en la sesión del request.
+`is_module_enabled` lee de DB: la query es O(1) por el índice único (tenant_id, module_id).
 """
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -67,10 +67,14 @@ def require_module(module_name: str):
         db: Session = Depends(get_db),
         _user=Depends(get_current_user),
     ) -> None:
+        # S1-3d: clave (tenant, módulo): si la sesión cambia de tenant
+        # (impersonación, tests con as_tenant) no se reutiliza un resultado ajeno.
+        tid = db.info.get(TENANT_KEY)
+        key = (str(tid) if tid is not None else None, module_name)
         cache = db.info.setdefault("_module_cache", {})
-        if module_name not in cache:
-            cache[module_name] = is_module_enabled(db, module_name)
-        if not cache[module_name]:
+        if key not in cache:
+            cache[key] = is_module_enabled(db, module_name)
+        if not cache[key]:
             raise HTTPException(status_code=403, detail="module_disabled")
 
     _dep._module_name = module_name

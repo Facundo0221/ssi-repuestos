@@ -16,6 +16,8 @@ from app.auth import require_gerente, get_current_user
 from app.core.tenant import as_tenant, resolve_active_tenant, require_tenant_id
 from app.core.modules import is_module_enabled, require_module
 
+from app.core.validators import validar_local
+
 router = APIRouter(prefix="/productos", tags=["Productos"])
 UPLOAD_DIR = os.getenv(
     "UPLOAD_DIR",
@@ -249,6 +251,10 @@ def ajustar_stock(
     if not prod:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
 
+    # S1-3d: el local indicado debe ser de este tenant (404 si no)
+    if data.local_id:
+        validar_local(db, data.local_id)
+
     # 1. Actualizar stock_local del local indicado (o el primero activo si no se indica)
     local_id_efectivo = data.local_id
     if not local_id_efectivo:
@@ -338,6 +344,11 @@ def stock_por_locales(
         )
 
     tid = require_tenant_id(db)
+
+    # S1-3d: producto inexistente o de otro tenant -> 404 (antes devolvía [])
+    if not db.query(models.Producto).filter_by(id=producto_id, tenant_id=tid).first():
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+
     rows = db.execute(sql_text("""
         SELECT
             l.id AS local_id,
@@ -431,6 +442,8 @@ def actualizar_imagen_url(
     return prod
 
 # ── APLICAR MARGEN (scope global) ────────────────────────────────────────────
+MARGEN_MAX_PCT = 1000  # tope de margen_pct (S1-3d, D2)
+
 class MargenRequest(BaseModel):
     margen_pct: float
     scope: str = "todos"  # "todos" | "sin_oferta" | "categoria"
@@ -455,8 +468,32 @@ def aplicar_margen(
     if body.margen_pct <= 0:
         raise HTTPException(status_code=400, detail="El margen debe ser mayor a 0")
 
+    if body.margen_pct > MARGEN_MAX_PCT:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El margen no puede superar {MARGEN_MAX_PCT}%",
+        )
+    if body.scope not in ("todos", "sin_oferta", "categoria"):
+        raise HTTPException(
+            status_code=400,
+            detail="scope inválido (todos | sin_oferta | categoria)",
+        )
+    if body.scope == "categoria" and not body.categoria_id:
+        raise HTTPException(
+            status_code=400,
+            detail="categoria_id es obligatorio cuando scope='categoria'",
+        )
+
     factor = 1 + body.margen_pct / 100
     tid = require_tenant_id(db)
+
+    # S1-3d: la categoría debe existir y ser de este tenant (404 si no)
+    if body.scope == "categoria":
+        existe = db.query(models.Categoria).filter_by(
+            id=body.categoria_id, tenant_id=tid
+        ).first()
+        if existe is None:
+            raise HTTPException(status_code=404, detail="Categoría no encontrada")
     where = "activo = true AND tenant_id = :tid"
     params: dict = {"factor": factor, "margen_pct": body.margen_pct, "tid": tid}
 

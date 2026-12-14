@@ -6,6 +6,8 @@ from app import models, schemas
 from app.auth import hash_password, require_root
 from app.core.modules import require_module
 
+from app.core.validators import validar_local
+
 router = APIRouter(
     prefix="/usuarios",
     tags=["Usuarios"],
@@ -30,6 +32,10 @@ def obtener_usuario(usuario_id: int, db: Session = Depends(get_db)):
 def crear_usuario(data: schemas.UsuarioCreate, db: Session = Depends(get_db)):
     if db.query(models.Usuario).filter(models.Usuario.username == data.username).first():
         raise HTTPException(status_code=400, detail="El username ya existe")
+    # S1-3d: el local asignado debe ser de este tenant (404 si no)
+    if data.local_id:
+        validar_local(db, data.local_id)
+
     nuevo = models.Usuario(
         username=data.username,
         password_hash=hash_password(data.password),
@@ -72,8 +78,7 @@ def actualizar_usuario(
 
     # Validar local si viene
     if update_data.get("local_id") is not None:
-        if not db.get(models.Local, update_data["local_id"]):
-            raise HTTPException(400, "El local no existe")
+        validar_local(db, update_data["local_id"])
 
     if "password" in update_data:
         user.password_hash = hash_password(update_data.pop("password"))
