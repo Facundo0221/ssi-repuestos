@@ -1,4 +1,8 @@
-"""S1-3d: aislamiento de SQL crudo entre tenants (verificado con SQL directo)."""
+"""S1-3d: aislamiento de SQL crudo entre tenants (verificado con SQL directo).
+
+Corre como postgres (superusuario): NO prueba RLS, solo el filtro `tenant_id = :tid`
+del SQL. El mismo flujo con app_user esta en test_rls_app_user_seguridad.py.
+"""
 from decimal import Decimal
 
 import pytest

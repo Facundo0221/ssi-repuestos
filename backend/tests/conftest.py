@@ -271,3 +271,96 @@ def make_usuario(db):
         return u
 
     return _make
+
+
+# ── S1-6c: app_user (RLS aplica) y dos tenants con datos en las 11 tablas ────
+
+@pytest.fixture()
+def app_engine(migrated_db):
+    """Engine conectado como app_user, el rol sin privilegios con el que corre la app.
+    A diferencia de `db_engine` (postgres, superusuario), RLS le aplica."""
+    from sqlalchemy.engine import make_url
+
+    url = make_url(os.environ["DATABASE_URL"]).set(
+        username="app_user", password=os.environ["APP_DB_PASSWORD"])
+    engine = create_engine(url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture()
+def client_app_user(db, app_engine):
+    """TestClient con UNA sesion nueva por request conectada como app_user: RLS aplica.
+    Va ultimo en la firma de los tests: si otro fixture usa `client`, este pisa
+    despues el override de get_db. (`client_real` usa postgres: NO prueba RLS.)"""
+    from fastapi.testclient import TestClient
+    from app.database import get_db
+    from app.main import app
+
+    Sesion = sessionmaker(bind=app_engine, autoflush=False)
+
+    def _get_db():
+        s = Sesion()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = _get_db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def dos_mundos(db, tenant_b):
+    """Una fila en cada una de las 11 tablas con tenant_id, para el legacy (A) y
+    tenant_b (B). Los tests que lo usan necesitan el seed del catalogo (autouse)
+    antes de `tenant_b`: de ahi salen sus tenant_modules.
+
+    Devuelve {"a": uuid, "b": uuid, "ids_a": {...}, "ids_b": {...}}.
+    """
+    from decimal import Decimal
+    from app.core.tenant import LEGACY_TENANT_ID, as_tenant
+    from app.models import (
+        AjusteStock, Categoria, Local, PrecioHistorial, Producto,
+        StockLocal, Subcategoria, Usuario, Venta, VentaItem,
+    )
+
+    a, b = LEGACY_TENANT_ID, tenant_b.id
+
+    def _mundo(tenant_id, sufijo):
+        as_tenant(db, tenant_id)
+        local = Local(nombre=f"Local {sufijo}")
+        cat = Categoria(nombre=f"Cat {sufijo}")
+        db.add_all([local, cat])
+        db.flush()
+        sub = Subcategoria(nombre=f"Sub {sufijo}", categoria_id=cat.id)
+        db.add(sub)
+        db.flush()
+        prod = Producto(nombre=f"Prod {sufijo}", precio=Decimal("100.00"),
+                        precio_costo=Decimal("50.00"), stock=Decimal("10"),
+                        subcategoria_id=sub.id)
+        user = Usuario(username=f"user.{sufijo}", password_hash="x",
+                       nombre_real=f"User {sufijo}", rol="vendedor", local_id=local.id)
+        db.add_all([prod, user])
+        db.flush()
+        venta = Venta(local_id=local.id, usuario_id=user.id, total=Decimal("100.00"))
+        db.add(venta)
+        db.flush()
+        db.add_all([
+            StockLocal(producto_id=prod.id, local_id=local.id, cantidad=Decimal("10")),
+            AjusteStock(producto_id=prod.id, local_id=local.id, usuario_id=user.id,
+                        cantidad=Decimal("10"), stock_antes=Decimal("0"),
+                        stock_despues=Decimal("10"), motivo="seed"),
+            PrecioHistorial(producto_id=prod.id, usuario_id=user.id,
+                            precio_anterior=Decimal("90.00"), precio_nuevo=Decimal("100.00")),
+            VentaItem(venta_id=venta.id, producto_id=prod.id, cantidad=Decimal("1"),
+                      precio_unitario=Decimal("100.00"), subtotal=Decimal("100.00")),
+        ])
+        ids = {"local": local.id, "producto": prod.id, "usuario": user.id, "venta": venta.id}
+        db.commit()
+        as_tenant(db, LEGACY_TENANT_ID)
+        return ids
+
+    return {"a": a, "b": b, "ids_a": _mundo(a, "A"), "ids_b": _mundo(b, "B")}

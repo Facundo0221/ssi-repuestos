@@ -4,17 +4,14 @@ Los tests de comportamiento usan el rol app_user (SET LOCAL ROLE o un cliente HT
 con engine app_user): postgres es superusuario y saltea RLS, asi que con el no se
 probaria nada.
 """
-import os
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
-from sqlalchemy.orm import sessionmaker
 
 from app.core.tenant import (
     LEGACY_TENANT_ID, LEGACY_TENANT_SLUG, TENANT_KEY, as_tenant, bypass_tenant,
@@ -39,34 +36,6 @@ def _seed_modulos(db):
     seed_catalog()
     seed_legacy_tenant()
     return db
-
-
-@pytest.fixture()
-def client_app_user(db, migrated_db):
-    """TestClient con UNA sesion nueva por request conectada como app_user: RLS aplica.
-    Va ultimo en la firma de los tests: si otro fixture usa `client`, este pisa
-    despues el override de get_db."""
-    from fastapi.testclient import TestClient
-    from app.database import get_db
-    from app.main import app
-
-    url = make_url(os.environ["DATABASE_URL"]).set(
-        username="app_user", password=os.environ["APP_DB_PASSWORD"])
-    engine = create_engine(url)
-    Sesion = sessionmaker(bind=engine, autoflush=False)
-
-    def _get_db():
-        s = Sesion()
-        try:
-            yield s
-        finally:
-            s.close()
-
-    app.dependency_overrides[get_db] = _get_db
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
-    engine.dispose()
 
 
 def _en_tenant(db, tenant_id, objeto):
