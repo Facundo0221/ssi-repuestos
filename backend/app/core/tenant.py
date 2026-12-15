@@ -123,6 +123,13 @@ def _apply(session: Session, tenant_id: Optional[uuid.UUID], bypass: bool,
         session.info[TENANT_KEY] = tenant_id
     session.info[BYPASS_KEY] = bool(bypass)
 
+    # S1-6b: llevar el tenant a Postgres (RLS) si ya hay una transaccion activa y
+    # sana. Sin transaccion no se emite SQL (la abre y la configura after_begin);
+    # si el bloque fallo (flush=False) tampoco, para no enmascarar la excepcion
+    # original con un PendingRollbackError.
+    if flush and session.in_transaction() and session.is_active:
+        _set_rls_tenant(session.connection(), session.info.get(TENANT_KEY))
+
 
 def as_tenant(session: Session, tenant_id) -> _Scope:
     """Fija el tenant de la sesión (opcionalmente como `with`, que restaura)."""
@@ -170,6 +177,34 @@ def require_tenant_id(session: Session) -> uuid.UUID:
 
 
 # ── Hooks ────────────────────────────────────────────────────────────────────
+RLS_SETTING = "app.tenant_id"
+
+
+def _set_rls_tenant(connection, tenant_id: Optional[uuid.UUID]) -> None:
+    """
+    Lleva el tenant a Postgres para RLS: `app.tenant_id` vale SOLO en la
+    transaccion actual (is_local = true). Sin tenant deja '' (las politicas lo
+    tratan como NULL -> 0 filas). set_config y no SET LOCAL: SET no admite
+    parametros de servidor.
+    """
+    connection.execute(
+        text("SELECT set_config(:k, :v, true)"),
+        {"k": RLS_SETTING, "v": "" if tenant_id is None else str(tenant_id)},
+    )
+
+
+@event.listens_for(Session, "after_begin")
+def _rls_al_iniciar_transaccion(session: Session, transaction, connection) -> None:
+    """
+    Cada transaccion nueva arranca con el tenant de la sesion. El setting es
+    local a la transaccion: tras un commit a mitad de handler (ventas, importar)
+    se pierde, y este hook lo vuelve a fijar.
+    """
+    tid = session.info.get(TENANT_KEY)
+    if tid is not None:
+        _set_rls_tenant(connection, tid)
+
+
 @event.listens_for(Session, "do_orm_execute")
 def _filtrar_por_tenant(state) -> None:
     session = state.session

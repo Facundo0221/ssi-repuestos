@@ -15,7 +15,7 @@ def _nombres(db, sql):
 
 def _tablas_negocio(db):
     return _nombres(db, "SELECT tablename FROM pg_tables "
-                        "WHERE schemaname = 'public' AND tablename <> 'alembic_version' ORDER BY 1")
+                        "WHERE schemaname = 'public' AND tablename NOT IN ('alembic_version', 'platform_users') ORDER BY 1")
 
 
 def test_app_user_atributos(db):

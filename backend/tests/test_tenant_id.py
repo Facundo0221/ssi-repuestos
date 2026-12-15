@@ -272,6 +272,15 @@ def test_migracion_backfill_y_downgrade_reversible(migrated_db, db_engine):
     # También revertimos e5f6a7b8c9d0 (S1-5 plans) manualmente ANTES de
     # stampear, porque si no, al re-upgradear `create_table("plans")` falla.
     with db_engine.begin() as conn:
+        # Reverse S1-6b: las politicas RLS dependen de tenant_id; sin sacarlas el
+        # downgrade de a7c3f1e92b40 (DROP COLUMN tenant_id) falla.
+        for tabla in ["locales", "usuarios", "categorias", "subcategorias", "productos",
+                      "stock_local", "ajuste_stock", "precio_historial", "ventas",
+                      "venta_items", "tenant_modules"]:
+            conn.execute(text(f'DROP POLICY IF EXISTS tenant_isolation ON "{tabla}"'))
+            conn.execute(text(f'ALTER TABLE "{tabla}" NO FORCE ROW LEVEL SECURITY'))
+            conn.execute(text(f'ALTER TABLE "{tabla}" DISABLE ROW LEVEL SECURITY'))
+
         # Reverse S1-4b: numeric → integer + drop unidad
         for tabla, columna in [
             ("ajuste_stock", "cantidad"),
