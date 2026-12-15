@@ -29,6 +29,7 @@ services:
     env_file: ./.env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:?Falta POSTGRES_USER en .env de la raíz}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env de la raíz}@db:5432/${POSTGRES_DB:?Falta POSTGRES_DB en .env de la raíz}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Falta APP_DB_PASSWORD en .env de la raíz (S1-6a)}
     depends_on:
       db:
         condition: service_healthy
@@ -44,7 +45,8 @@ services:
     restart: unless-stopped
     env_file: ./.env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:?Falta POSTGRES_USER en .env de la raíz}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env de la raíz}@db:5432/${POSTGRES_DB:?Falta POSTGRES_DB en .env de la raíz}
+      # S1-6a: la app se conecta como app_user; las migraciones corren como POSTGRES_USER
+      DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD:?Falta APP_DB_PASSWORD en .env de la raíz (S1-6a)}@db:5432/${POSTGRES_DB:?Falta POSTGRES_DB en .env de la raíz}
     volumes:
       - static_data:/app/static
     depends_on:

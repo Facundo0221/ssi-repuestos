@@ -30,6 +30,7 @@ services:
     env_file: ./.env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db_test:5432/${POSTGRES_DB:-motorespuesto}_test
+      APP_DB_PASSWORD: test_app_password   # S1-6a: la migracion crea app_user con este password
     depends_on:
       db_test:
         condition: service_healthy

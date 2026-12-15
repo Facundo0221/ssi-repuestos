@@ -33,6 +33,7 @@ jobs:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ci_test_password_only
       POSTGRES_DB: motorespuesto_test
+      APP_DB_PASSWORD: ci_app_password_only
 
     defaults:
       run:
