@@ -151,7 +151,7 @@ def test_aplicar_margen_supera_tope(client, gerente_token):
 
 
 def test_aplicar_margen_999_ok(client, db, gerente_token):
-    """999% -> 200: el mayor margen que hoy cabe en margen_individual numeric(5,2)."""
+    """999% -> 200 (era el maximo posible con margen_individual numeric(5,2))."""
     from decimal import Decimal
     from sqlalchemy import text
     from app.core.tenant import as_tenant, LEGACY_TENANT_ID
@@ -173,9 +173,6 @@ def test_aplicar_margen_999_ok(client, db, gerente_token):
     assert Decimal(fila.precio) == Decimal("109.90")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "margen_individual es numeric(5,2) (max 999.99): margen_pct=1000 desborda. "
-    "Se arregla ensanchando la columna en S1-3e; entonces este test pasa y hay que quitar el xfail."))
 def test_aplicar_margen_tope_1000_exacto(client, db, gerente_token):
     from decimal import Decimal
     from sqlalchemy import text

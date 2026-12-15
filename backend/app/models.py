@@ -91,7 +91,7 @@ class Producto(TenantMixin, Base):
     precio            = Column(Numeric(10, 2), nullable=False)   # precio de VENTA actual
     precio_costo      = Column(Numeric(10, 2))                   # precio de compra/importación
     precio_oferta     = Column(Numeric(10, 2))                   # precio especial temporal
-    margen_individual = Column(Numeric(5, 2))                    # % margen aplicado (0 = sin margen)
+    margen_individual = Column(Numeric(7, 2))                    # % margen aplicado (0 = sin margen)
 
     # Imagen
     imagen_url        = Column(String(500))
