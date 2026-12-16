@@ -239,10 +239,10 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
 <!-- LOGIN -->
 <div id="login-wall">
   <div class="login-card">
-    <div class="login-logo">MOTOR<br>REPUESTO</div>
+    <div class="login-logo">PANEL<br>SSI</div>
     <div class="login-sub">Panel de administración SSI</div>
     <div class="field"><label>URL de la API</label><input id="api-url" value="" placeholder="auto" readonly style="opacity:.5;cursor:not-allowed" title="La URL se configura via nginx"></div>
-    <div class="field"><label>Código de negocio</label><input id="l-negocio" placeholder="ej: motorepuesto" autocomplete="organization" autocapitalize="none" spellcheck="false"></div>
+    <div class="field"><label>Código de negocio</label><input id="l-negocio" placeholder="ej: mi-negocio" autocomplete="organization" autocapitalize="none" spellcheck="false"></div>
     <div class="field"><label>Usuario</label><input id="l-user" value="root" autocomplete="username"></div>
     <div class="field"><label>Contraseña</label><input id="l-pass" type="password" autocomplete="current-password"></div>
     <button class="btn btn-primary" style="width:100%;justify-content:center;font-size:15px;padding:11px" onclick="doLogin()">INGRESAR →</button>
@@ -254,7 +254,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
 <div id="app">
   <div id="sidebar">
     <div class="logo">
-      <div class="logo-mark">MOTOR<br>REPUESTO</div>
+      <div class="logo-mark" data-tenant-nombre>MOTOR<br>REPUESTO</div>
       <div class="logo-sub">Panel SSI</div>
     </div>
     <div class="nav-sec">
@@ -308,7 +308,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
           </div>
         </div>
         <div class="stats-row" id="local-row"></div>
-        <div id="stock-alerta" style="display:none">
+        <div id="stock-alerta" data-module="inventario" style="display:none">
           <div class="sec-title">⚠ Stock bajo</div>
           <div class="tbox"><table>
             <thead><tr><th>#</th><th>Producto</th><th>Stock actual</th><th>Mínimo</th><th>Marca</th></tr></thead>
@@ -414,7 +414,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
             <span id="p-count" class="tbox-right" style="font-family:var(--mono);font-size:10px;color:var(--muted)"></span>
           </div>
           <table>
-            <thead><tr><th>Img</th><th>Producto</th><th>Código</th><th>Precio</th><th>Stock</th><th>Mín.</th><th>Motos</th><th>Acciones</th></tr></thead>
+            <thead><tr><th>Img</th><th>Producto</th><th>Código</th><th>Precio</th><th data-module="inventario">Stock</th><th data-module="inventario">Mín.</th><th data-module="compatibilidades">Motos</th><th>Acciones</th></tr></thead>
             <tbody id="p-tbody"><tr><td colspan="8" class="loading">CARGANDO...</td></tr></tbody>
           </table>
         </div>
@@ -453,7 +453,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
         <div class="tabs">
           <div class="tab active" onclick="switchReporte('ventas')">VENTAS</div>
           <div class="tab" onclick="switchReporte('productos')">PRODUCTOS</div>
-          <div class="tab" onclick="switchReporte('stock')">STOCK</div>
+          <div class="tab" data-module="inventario" onclick="switchReporte('stock')">STOCK</div>
           <div class="tab" onclick="switchReporte('margen')">MARGEN</div>
         </div>
 
@@ -543,10 +543,10 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
         </div>
       </div>
       <div class="row-2">
-        <div class="field"><label>Nombre *</label><input id="f-nombre" placeholder="Ej: Filtro de aire K&N"></div>
-        <div class="field"><label>Marca</label><input id="f-marca" placeholder="NGK, Yuasa, Premium..."></div>
+        <div class="field"><label>Nombre *</label><input id="f-nombre" placeholder="Nombre del producto"></div>
+        <div class="field"><label>Marca</label><input id="f-marca" placeholder="Marca"></div>
       </div>
-      <div class="field"><label>Descripción</label><textarea id="f-desc" rows="2" placeholder="Compatibilidad, características..."></textarea></div>
+      <div class="field"><label>Descripción</label><textarea id="f-desc" rows="2" placeholder="Características..."></textarea></div>
       <div style="background:var(--s2);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:14px">
         <div style="font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Precios</div>
         <div class="row-3" style="margin-bottom:10px">
@@ -573,11 +573,11 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
         </div>
       </div>
       <div class="row-3">
-        <div class="field">
+        <div class="field" data-module="inventario">
           <label>Stock global <span style="font-family:var(--mono);font-size:9px;color:var(--muted)">(solo lectura)</span></label>
           <input type="number" id="f-stock" value="0" min="0" step="0.001" disabled style="opacity:.5;cursor:not-allowed" title="Usá ± Stock para modificar el stock">
         </div>
-        <div class="field"><label>Stock mínimo</label><input type="number" id="f-stockmin" value="0" min="0" step="0.001" placeholder="Alerta bajo"></div>
+        <div class="field" data-module="inventario"><label>Stock mínimo</label><input type="number" id="f-stockmin" value="0" min="0" step="0.001" placeholder="Alerta bajo"></div>
         <div class="field"><label>Código de barras</label><input id="f-barcode" placeholder="EAN-13 o libre"></div>
       </div>
       <!-- Stock por local (solo en edición) -->
@@ -585,7 +585,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
         <div style="font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Stock por local</div>
         <div id="f-stock-locales-list" style="display:flex;gap:8px;flex-wrap:wrap"></div>
       </div>
-      <div class="field"><label>Compatible con</label>
+      <div class="field" data-module="compatibilidades"><label>Compatible con</label>
         <div class="checkgroup">
           <label><input type="checkbox" id="f-110"> 110cc</label>
           <label><input type="checkbox" id="f-150"> 150cc</label>
@@ -995,11 +995,19 @@ async function loadTenantConfig(){
     if(r.status === 401){ clearSession(); showLoginWall(); return; }
     if(!r.ok) throw new Error('HTTP '+r.status);
     tenantConfig = await r.json();
+    aplicarNombreTenant();
   }catch(e){
     console.warn('No se pudo cargar /tenant/config; se muestra todo', e);
     tenantConfig = null;
   }
   applyModuleVisibility();
+}
+
+function aplicarNombreTenant(){
+  const nombre = tenantConfig && tenantConfig.tenant && tenantConfig.tenant.nombre;
+  if(!nombre) return;
+  document.querySelectorAll('[data-tenant-nombre]').forEach(el=>{ el.textContent = nombre; });
+  document.title = nombre + ' — Panel SSI';
 }
 
 function moduleOn(name){
@@ -1089,7 +1097,7 @@ function go(name){
   $('pg-badge').textContent=badges[name]||'';
   const tr=$('tb-right'); tr.innerHTML='';
   if(name==='productos'&&['root','gerente'].includes(me?.rol))
-    tr.innerHTML='<button class="btn btn-secondary btn-sm" onclick="openM(\'m-import\')">↑ Importar PDF</button> <button class="btn btn-secondary btn-sm" onclick="openM(\'m-import-excel\')">📊 Importar Excel</button> <button class="btn btn-secondary btn-sm" onclick="openM(\'m-margen\');openMargen()">% Margen</button> <button class="btn btn-primary btn-sm" onclick="openProd(null)">+ Nuevo producto</button>';
+    tr.innerHTML='<button class="btn btn-secondary btn-sm" data-module="importacion" onclick="openM(\'m-import\')">↑ Importar PDF</button> <button class="btn btn-secondary btn-sm" data-module="importacion" onclick="openM(\'m-import-excel\')">📊 Importar Excel</button> <button class="btn btn-secondary btn-sm" data-module="historial_precios" onclick="openM(\'m-margen\');openMargen()">% Margen</button> <button class="btn btn-primary btn-sm" onclick="openProd(null)">+ Nuevo producto</button>';
   if(name==='usuarios'&&me?.rol==='root')
     tr.innerHTML='<button class="btn btn-primary btn-sm" onclick="openUser(null)">+ Nuevo usuario</button>';
   if(name==='dash')     loadDash();
@@ -1514,10 +1522,10 @@ async function loadProds(){
         <td><div style="font-weight:600;font-size:13.5px">${p.nombre}</div>${p.descripcion?`<div style="font-size:11px;color:var(--muted);margin-top:1px">${p.descripcion.substring(0,50)}${p.descripcion.length>50?'…':''}</div>`:''}</td>
         <td class="mono text-muted" style="font-size:11px">${p.codigo_barras||'—'}</td>
         <td><div class="mono">${fmt(p.precio)}</div>${p.precio_oferta?`<div class="mono text-green" style="font-size:11px">↓ ${fmt(p.precio_oferta)}</div>`:''}${p.margen_individual?`<div style="font-family:var(--mono);font-size:10px;color:var(--yellow);margin-top:2px">% ${p.margen_individual}</div>`:''}</td>
-        <td>${stockCell}</td>
-        <td class="mono text-muted">${p.stock_minimo||'—'}</td>
-        <td class="mono text-muted" style="font-size:11px">${motos.join(' ')}</td>
-        <td>${canEdit?`<div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn btn-secondary btn-xs" onclick="openProd(${p.id})">✎ Editar</button><button class="btn btn-secondary btn-xs" onclick="openAjuste(${p.id},'${nm}',${p.stock})">± Stock</button><button class="btn btn-secondary btn-xs" onclick="verStockLocales(${p.id},'${nm}')" title="Stock por local">🏪</button><button class="btn btn-secondary btn-xs" onclick="verHP(${p.id},'${nm}')">$ Precios</button><button class="btn btn-xs" style="background:rgba(255,60,60,.15);color:#ff6b6b;border:1px solid rgba(255,60,60,.3)" data-id="${p.id}" data-nombre="${nm}" onclick="deleteProd(this)">✕</button></div>`:'—'}</td>
+        <td data-module="inventario">${stockCell}</td>
+        <td class="mono text-muted" data-module="inventario">${p.stock_minimo||'—'}</td>
+        <td class="mono text-muted" style="font-size:11px" data-module="compatibilidades">${motos.join(' ')}</td>
+        <td>${canEdit?`<div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn btn-secondary btn-xs" onclick="openProd(${p.id})">✎ Editar</button><button class="btn btn-secondary btn-xs" data-module="inventario" onclick="openAjuste(${p.id},'${nm}',${p.stock})">± Stock</button><button class="btn btn-secondary btn-xs" data-module="inventario" onclick="verStockLocales(${p.id},'${nm}')" title="Stock por local">🏪</button><button class="btn btn-secondary btn-xs" onclick="verHP(${p.id},'${nm}')">$ Precios</button><button class="btn btn-xs" style="background:rgba(255,60,60,.15);color:#ff6b6b;border:1px solid rgba(255,60,60,.3)" data-id="${p.id}" data-nombre="${nm}" onclick="deleteProd(this)">✕</button></div>`:'—'}</td>
       </tr>`;
     }).join('');
   }catch(e){
