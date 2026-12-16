@@ -231,6 +231,7 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
 @media(min-width:769px){
   #mobile-menu-btn{display:none!important}
 }
+.module-hidden{display:none !important}
 </style>
 </head>
 <body>
@@ -259,20 +260,20 @@ tr.anulada td:last-child{opacity:1;text-decoration:none}
     <div class="nav-sec">
       <div class="nav-label">Principal</div>
       <div class="nav-item active" id="nav-dash" onclick="go('dash')">◈ Dashboard</div>
-      <div class="nav-item" id="nav-ventas" onclick="go('ventas')">⊕ Nueva Venta</div>
-      <div class="nav-item" id="nav-historial" onclick="go('historial')">◷ Historial</div>
-      <div class="nav-item" id="nav-cierre" onclick="go('cierre')">◫ Cierre de Caja</div>
+      <div class="nav-item" id="nav-ventas" data-module="ventas" onclick="go('ventas')">⊕ Nueva Venta</div>
+      <div class="nav-item" id="nav-historial" data-module="ventas" onclick="go('historial')">◷ Historial</div>
+      <div class="nav-item" id="nav-cierre" data-module="ventas" onclick="go('cierre')">◫ Cierre de Caja</div>
     </div>
     <div class="nav-sec">
       <div class="nav-label">Gestión</div>
-      <div class="nav-item" id="nav-locales" onclick="go('locales')">🏪 Locales & Stock</div>
-      <div class="nav-item" id="nav-productos" onclick="go('productos')">⊟ Productos <span class="nav-badge" id="nb-stock" style="display:none">!</span></div>
-      <div class="nav-item" id="nav-cats" onclick="go('cats')">⊞ Categorías</div>
-      <div class="nav-item" id="nav-usuarios" onclick="go('usuarios')" style="display:none">◉ Usuarios</div>
+      <div class="nav-item" id="nav-locales" data-module="locales,inventario" onclick="go('locales')">🏪 Locales & Stock</div>
+      <div class="nav-item" id="nav-productos" data-module="catalogo" onclick="go('productos')">⊟ Productos <span class="nav-badge" id="nb-stock" style="display:none">!</span></div>
+      <div class="nav-item" id="nav-cats" data-module="catalogo" onclick="go('cats')">⊞ Categorías</div>
+      <div class="nav-item" id="nav-usuarios" data-module="usuarios" onclick="go('usuarios')" style="display:none">◉ Usuarios</div>
     </div>
     <div class="nav-sec">
       <div class="nav-label">Análisis</div>
-      <div class="nav-item" id="nav-reportes" onclick="go('reportes')">📈 Reportes</div>
+      <div class="nav-item" id="nav-reportes" data-module="ventas" onclick="go('reportes')">📈 Reportes</div>
     </div>
     <div class="sb-footer">
       <div class="avatar" id="sb-av">?</div>
@@ -980,6 +981,50 @@ async function doLogin(){
 if($('l-pass')) $('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
 try{const n=localStorage.getItem('negocio'); if(n && $('l-negocio')) $('l-negocio').value=n;}catch(_){}
 
+// ══════════════════════════════════════════════════════════════
+// Track A: menu adaptativo por modulos (GET /tenant/config)
+// Fail-open: si no se puede cargar, se muestra todo; el backend gatea (403).
+// ══════════════════════════════════════════════════════════════
+let tenantConfig = null;
+
+async function loadTenantConfig(){
+  const t = token;
+  try{
+    const r = await fetch(API+'/tenant/config',{headers:{'Authorization':'Bearer '+t}});
+    if(t !== token) return;                       // cambio la sesion mientras esperabamos
+    if(r.status === 401){ clearSession(); showLoginWall(); return; }
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    tenantConfig = await r.json();
+  }catch(e){
+    console.warn('No se pudo cargar /tenant/config; se muestra todo', e);
+    tenantConfig = null;
+  }
+  applyModuleVisibility();
+}
+
+function moduleOn(name){
+  return !!(tenantConfig && tenantConfig.modules && tenantConfig.modules[name] === true);
+}
+
+function applyModuleVisibility(){
+  document.querySelectorAll('[data-module]').forEach(el=>{
+    const req = el.getAttribute('data-module').split(',').map(s=>s.trim()).filter(Boolean);
+    const visible = !tenantConfig || req.every(moduleOn);
+    el.classList.toggle('module-hidden', !visible);
+  });
+}
+
+// Botones que se crean despues (innerHTML, modales): reaplicar al aparecer nodos nuevos.
+(function(){
+  let pendiente = false;
+  new MutationObserver(muts=>{
+    if(!tenantConfig || pendiente) return;
+    if(!muts.some(m=>m.addedNodes.length)) return;
+    pendiente = true;
+    requestAnimationFrame(()=>{ pendiente = false; applyModuleVisibility(); });
+  }).observe(document.body,{childList:true,subtree:true});
+})();
+
 function afterLogin(){
   $('login-wall').style.display='none';
   $('l-err').textContent='';
@@ -991,6 +1036,7 @@ function afterLogin(){
     const el=$(id); if(el) el.style.display=canEdit?'flex':'none';
   });
   if($('nav-usuarios')) $('nav-usuarios').style.display=me.rol==='root'?'flex':'none';
+  loadTenantConfig();
 
   Promise.all([loadLocales(),loadCats()]).then(()=>{
     populateSels();

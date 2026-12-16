@@ -80,3 +80,33 @@ def require_module(module_name: str):
     _dep._module_name = module_name
     return _dep
 
+
+# ---------------------------------------------------------------------------
+# Track A: estado de TODOS los modulos del catalogo para el tenant en sesion
+# ---------------------------------------------------------------------------
+
+def get_all_modules_status(db: Session) -> dict[str, bool]:
+    """{module_name: enabled} para todos los modulos del catalogo.
+
+    Misma regla que is_module_enabled (fila en tenant_modules con status "on");
+    fail-closed: sin fila -> False. `modules` es de plataforma (sin RLS), asi que
+    aparecen todos; `tenant_modules` se filtra por tenant (y por RLS).
+    Puebla db.info["_module_cache"] con la misma clave que require_module.
+    """
+    tid = require_tenant_id(db)
+    nombres = [n for (n,) in db.query(models_platform.Module.name).all()]
+    activos = {
+        n for (n,) in db.query(models_platform.Module.name).join(
+            models_platform.TenantModule,
+            models_platform.Module.id == models_platform.TenantModule.module_id,
+        ).filter(
+            models_platform.TenantModule.tenant_id == tid,
+            models_platform.TenantModule.status == "on",
+        ).all()
+    }
+    cache = db.info.setdefault("_module_cache", {})
+    resultado: dict[str, bool] = {}
+    for nombre in sorted(nombres):
+        resultado[nombre] = nombre in activos
+        cache[(str(tid), nombre)] = resultado[nombre]
+    return resultado

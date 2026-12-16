@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.routers import auth, usuarios, locales, categorias, productos, ventas, importar
+from app.routers import config as tenant_config_router
 
 STATIC_DIR = os.getenv(
     "STATIC_DIR",
@@ -48,6 +49,7 @@ app.include_router(categorias.router)
 app.include_router(productos.router)
 app.include_router(ventas.router)
 app.include_router(importar.router)
+app.include_router(tenant_config_router.router)
 
 
 @app.get("/", tags=["Root"])

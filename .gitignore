@@ -33,3 +33,6 @@ backend/static/
 # Scripts locales de desarrollo (no se versionan)
 scripts/run-tests.sh
 backup_*.sql
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/
