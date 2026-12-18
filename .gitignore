@@ -36,3 +36,5 @@ backup_*.sql
 e2e/node_modules/
 e2e/playwright-report/
 e2e/test-results/
+frontend/node_modules/
+frontend/dist/

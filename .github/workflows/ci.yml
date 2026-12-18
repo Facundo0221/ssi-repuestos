@@ -63,24 +63,14 @@ jobs:
         run: pytest -v --tb=short
 
   e2e:
-    name: e2e (Playwright)
+    name: e2e (Docker)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: e2e/package-lock.json
-      - name: Install deps
-        working-directory: e2e
-        run: npm ci
-      - name: Install Playwright browsers
-        working-directory: e2e
-        run: npx playwright install --with-deps chromium
-      - name: Run e2e
-        working-directory: e2e
-        run: npx playwright test
+      - name: Build (lint y build del frontend nuevo, imagen de e2e)
+        run: docker compose -f docker-compose.e2e.yml build
+      - name: Playwright (legacy y nuevo)
+        run: docker compose -f docker-compose.e2e.yml run --rm e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

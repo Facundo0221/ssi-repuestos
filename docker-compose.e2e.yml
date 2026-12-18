@@ -1,0 +1,44 @@
+# e2e de Playwright, todo en Docker: no hace falta Node en la maquina.
+#   docker compose -f docker-compose.e2e.yml build
+#   HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose -f docker-compose.e2e.yml run --rm e2e
+name: ssi-e2e
+
+services:
+  frontend-legacy:
+    image: public.ecr.aws/docker/library/python:3.12-alpine
+    working_dir: /web
+    volumes:
+      - ./frontend:/web:ro
+    command: python3 -m http.server 80
+
+  frontend-new:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.vite
+
+  e2e:
+    build:
+      context: ./e2e
+      args:
+        PW_VERSION: "1.66.0"
+    working_dir: /e2e
+    volumes:
+      - ./e2e/tests:/e2e/tests:ro
+      - ./e2e/tests-new:/e2e/tests-new:ro
+      - ./e2e/playwright.config.ts:/e2e/playwright.config.ts:ro
+      - ./e2e/playwright-report:/e2e/playwright-report
+      - ./e2e/test-results:/e2e/test-results
+      - ./frontend:/frontend:ro
+    environment:
+      CI: ${CI:-}
+      E2E_LEGACY_URL: http://frontend-legacy
+      E2E_NEW_URL: http://frontend-new
+      HOST_UID: ${HOST_UID:-0}
+      HOST_GID: ${HOST_GID:-0}
+    depends_on:
+      - frontend-legacy
+      - frontend-new
+    command:
+      - sh
+      - -c
+      - npx playwright test; rc=$$?; chown -R $${HOST_UID}:$${HOST_GID} /e2e/playwright-report /e2e/test-results 2>/dev/null; exit $$rc

@@ -17,7 +17,8 @@ const json = (status: number, body: unknown) => ({
 async function mockApi(page: Page, config: { status: number; body?: unknown }) {
   // Todo lo que no sea localhost (fuentes, CDNs) se aborta: sin red externa el
   // evento `load` nunca llega y el test no debe depender de internet.
-  await page.route(url => !['localhost', '127.0.0.1'].includes(url.hostname), r => r.abort());
+  const propio = new URL(test.info().project.use.baseURL as string).hostname;
+  await page.route(url => ![propio, 'localhost', '127.0.0.1'].includes(url.hostname), r => r.abort());
   // Playwright prioriza la ultima ruta registrada: el catch-all va primero.
   await page.route('**/api/**', r => r.fulfill(json(200, [])));
   await page.route('**/api/auth/login', r => r.fulfill(json(200, { access_token: 'fake-jwt', usuario: USUARIO })));

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel SSI</title>
+  </head>
+  <body>
+    <div id="app" x-data="app" x-cloak>
+      <header class="topbar">
+        <h1 class="brand" x-text="title"></h1>
+        <button class="btn" type="button" x-on:click="toggleTheme">Tema</button>
+      </header>
+      <main class="main">
+        <p>Ruta actual: <code x-text="route"></code></p>
+        <p>Shell B0. El login y los modulos se implementan en B1.</p>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
