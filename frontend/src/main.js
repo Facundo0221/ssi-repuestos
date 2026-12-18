@@ -8,7 +8,15 @@ import '@fontsource/barlow-condensed/900.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import './styles/main.css';
-import { registerApp } from './app.js';
+import { registerStores } from './stores.js';
+import { registerComponents } from './components.js';
 
-registerApp(Alpine);
+registerStores(Alpine);
+registerComponents(Alpine);
+
+Alpine.store('router').start();
+Alpine.store('session')
+  .start()
+  .then(() => Alpine.store('router').guard());
+
 Alpine.start();

@@ -5,7 +5,10 @@
   --color-muted: #6b7280;
   --color-border: #e5e7eb;
   --color-accent: #f97316;
+  --color-accent-soft: #fff1e6;
   --color-accent-contrast: #ffffff;
+  --color-danger: #dc2626;
+  --color-success: #16a34a;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -29,4 +32,5 @@
   --color-text: #f3f4f6;
   --color-muted: #9ca3af;
   --color-border: #262b36;
+  --color-accent-soft: #3a2312;
 }

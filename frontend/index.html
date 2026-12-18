@@ -6,15 +6,66 @@
     <title>Panel SSI</title>
   </head>
   <body>
-    <div id="app" x-data="app" x-cloak>
-      <header class="topbar">
-        <h1 class="brand" x-text="title"></h1>
-        <button class="btn" type="button" x-on:click="toggleTheme">Tema</button>
-      </header>
-      <main class="main">
-        <p>Ruta actual: <code x-text="route"></code></p>
-        <p>Shell B0. El login y los modulos se implementan en B1.</p>
-      </main>
+    <div x-data="app" x-cloak>
+      <template x-if="showBoot">
+        <div class="boot">Cargando…</div>
+      </template>
+
+      <template x-if="showLogin">
+        <div class="login-page" x-data="loginForm">
+          <form class="login-form" x-on:submit.prevent="submit">
+            <h1>Panel SSI</h1>
+            <input name="negocio" x-model="negocio" placeholder="Código de negocio" autocomplete="organization" autocapitalize="none" spellcheck="false" required />
+            <input name="username" x-model="username" placeholder="Usuario" autocomplete="username" required />
+            <input name="password" type="password" x-model="password" placeholder="Contraseña" autocomplete="current-password" required />
+            <button type="submit" x-bind:disabled="loading">
+              <span x-show="idle">Ingresar</span>
+              <span x-show="loading">Ingresando…</span>
+            </button>
+            <p class="error" x-show="hasError" x-text="error"></p>
+          </form>
+        </div>
+      </template>
+
+      <template x-if="showShell">
+        <div class="shell" x-data="shell">
+          <aside class="sidebar">
+            <div class="brand">
+              <div class="brand-mark">SSI</div>
+              <div class="brand-text">
+                <strong x-text="tenantNombre"></strong>
+                <small>Panel</small>
+              </div>
+            </div>
+            <template x-for="group in visibleGroups" x-bind:key="group.label">
+              <div class="sidebar-group">
+                <h3 x-text="group.label"></h3>
+                <ul>
+                  <template x-for="item in group.items" x-bind:key="item.route">
+                    <li>
+                      <a x-bind:href="item.href" x-bind:class="item.cls" x-text="item.label"></a>
+                    </li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+          </aside>
+
+          <div class="shell-main">
+            <header class="topbar">
+              <div class="breadcrumbs" x-text="breadcrumb"></div>
+              <div class="topbar-actions">
+                <button class="theme-toggle" type="button" x-on:click="toggleTheme" x-text="themeLabel"></button>
+                <button class="logout" type="button" x-on:click="logout">Salir</button>
+              </div>
+            </header>
+            <main class="content">
+              <h1 x-text="title"></h1>
+              <p class="placeholder">Sección en construcción.</p>
+            </main>
+          </div>
+        </div>
+      </template>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>
