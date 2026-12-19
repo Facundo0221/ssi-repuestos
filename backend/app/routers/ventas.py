@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text as sql_text
 from typing import Optional, List
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from app.database import get_db
@@ -14,6 +15,14 @@ from app.auth import get_current_user, require_gerente
 from app.core.tenant import require_tenant_id
 from app.core.modules import is_module_enabled
 from app.core.modules import require_module
+
+TZ_AR = ZoneInfo("America/Argentina/Buenos_Aires")
+
+
+def _ahora_ba() -> datetime:
+    """'Ahora' en hora de Buenos Aires. Los tests lo reemplazan con monkeypatch."""
+    return datetime.now(TZ_AR)
+
 
 router = APIRouter(
     prefix="/ventas",
@@ -290,7 +299,7 @@ def estadisticas_generales(
     db: Session = Depends(get_db),
     _: models.Usuario = Depends(require_gerente),
 ):
-    hoy = date.today()
+    hoy = _ahora_ba().date()  # B2a: antes date.today() (UTC del servidor)
 
     total_prods = db.query(func.count(models.Producto.id)).filter(
         models.Producto.activo == True).scalar()
@@ -338,6 +347,85 @@ def estadisticas_generales(
         total_ventas_hoy=ventas_hoy[0],
         monto_ventas_hoy=Decimal(str(ventas_hoy[1])),
         por_local=por_local,
+    )
+
+
+# ── PANEL (dashboard): hoy, serie de 7 dias y ventas recientes ───────────────
+@router.get("/panel", response_model=schemas.PanelVentas)
+def panel_ventas(
+    local_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    _: models.Usuario = Depends(require_gerente),
+):
+    """Datos del Dashboard. Sin local_id = todos los locales. Dia = hora de Buenos Aires."""
+    if local_id is not None:
+        existe = db.query(models.Local.id).filter(models.Local.id == local_id).first()
+        if existe is None:
+            raise HTTPException(status_code=404, detail="Local no encontrado")
+
+    hoy = _ahora_ba().date()
+    desde = hoy - timedelta(days=6)
+    dia_ba = func.date(func.timezone("America/Argentina/Buenos_Aires", models.Venta.creado_en))
+
+    q = db.query(
+        dia_ba,
+        func.count(models.Venta.id),
+        func.coalesce(func.sum(models.Venta.total), 0),
+    ).filter(
+        models.Venta.anulada == False,
+        dia_ba >= desde,
+        dia_ba <= hoy,
+    )
+    if local_id is not None:
+        q = q.filter(models.Venta.local_id == local_id)
+    por_dia = {fila[0]: (fila[1], Decimal(str(fila[2]))) for fila in q.group_by(dia_ba).all()}
+
+    centavos = Decimal("0.01")
+    serie = []
+    for i in range(7):
+        dia = desde + timedelta(days=i)
+        tickets, total = por_dia.get(dia, (0, Decimal("0")))
+        serie.append(schemas.PanelDia(fecha=dia, total=total.quantize(centavos), tickets=tickets))
+
+    hoy_fila = serie[-1]
+    promedio = (hoy_fila.total / hoy_fila.tickets).quantize(centavos) if hoy_fila.tickets else Decimal("0.00")
+
+    rq = db.query(models.Venta)
+    if local_id is not None:
+        rq = rq.filter(models.Venta.local_id == local_id)
+    ventas = rq.order_by(models.Venta.creado_en.desc(), models.Venta.id.desc()).limit(10).all()
+
+    local_ids = {v.local_id for v in ventas}
+    usuario_ids = {v.usuario_id for v in ventas if v.usuario_id is not None}
+    locales = {}
+    if local_ids:
+        locales = {x.id: x.nombre for x in db.query(models.Local).filter(models.Local.id.in_(local_ids)).all()}
+    usuarios = {}
+    if usuario_ids:
+        usuarios = {
+            x.id: (x.nombre_real or x.username)
+            for x in db.query(models.Usuario).filter(models.Usuario.id.in_(usuario_ids)).all()
+        }
+
+    recientes = []
+    for v in ventas:
+        ts = v.creado_en.astimezone(TZ_AR)
+        recientes.append(schemas.PanelReciente(
+            id=v.id,
+            fecha=ts.date(),
+            hora=ts.strftime("%H:%M"),
+            local_id=v.local_id,
+            local_nombre=locales.get(v.local_id),
+            vendedor_id=v.usuario_id,
+            vendedor_nombre=usuarios.get(v.usuario_id),
+            total=v.total,
+            anulada=v.anulada,
+        ))
+
+    return schemas.PanelVentas(
+        hoy=schemas.PanelHoy(total=hoy_fila.total, tickets=hoy_fila.tickets, promedio=promedio),
+        serie_7_dias=serie,
+        recientes=recientes,
     )
 
 

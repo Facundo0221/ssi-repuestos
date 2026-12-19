@@ -300,6 +300,33 @@ class StatsGenerales(BaseModel):
     monto_ventas_hoy: Decimal
     por_local: List[StatsLocal]
 
+# ── PANEL (dashboard) ─────────────────────────────────────────────────────────
+class PanelHoy(BaseModel):
+    total: Decimal
+    tickets: int
+    promedio: Decimal
+
+class PanelDia(BaseModel):
+    fecha: date
+    total: Decimal
+    tickets: int
+
+class PanelReciente(BaseModel):
+    id: int
+    fecha: date
+    hora: str  # "HH:MM", hora de Buenos Aires
+    local_id: int
+    local_nombre: Optional[str] = None
+    vendedor_id: Optional[int] = None
+    vendedor_nombre: Optional[str] = None
+    total: Decimal
+    anulada: bool = False
+
+class PanelVentas(BaseModel):
+    hoy: PanelHoy
+    serie_7_dias: List[PanelDia]
+    recientes: List[PanelReciente]
+
 class CierreVendedor(BaseModel):
     usuario_id: Optional[int]
     username: Optional[str]

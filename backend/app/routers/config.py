@@ -28,5 +28,10 @@ def get_tenant_config(
     return {
         "tenant": {"slug": tenant.slug, "nombre": tenant.nombre},
         "modules": get_all_modules_status(db),
-        "usuario": {"username": user.username, "rol": user.rol, "local_id": user.local_id},
+        "usuario": {
+            "username": user.username,
+            "nombre_real": user.nombre_real,
+            "rol": user.rol,
+            "local_id": user.local_id,
+        },
     }
