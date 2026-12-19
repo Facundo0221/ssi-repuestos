@@ -59,9 +59,107 @@
                 <button class="logout" type="button" x-on:click="logout">Salir</button>
               </div>
             </header>
+
             <main class="content">
-              <h1 x-text="title"></h1>
-              <p class="placeholder">Sección en construcción.</p>
+              <template x-if="isPanel">
+                <div class="dashboard" x-data="dashboard">
+                  <div class="dash-header">
+                    <div>
+                      <p class="dash-date" x-text="fechaTexto"></p>
+                      <h1 x-text="saludo"></h1>
+                    </div>
+                    <div class="dash-actions">
+                      <template x-if="showSelector">
+                        <select class="local-select" aria-label="Local" x-model="selectedLocal" x-on:change="localChanged">
+                          <option value="">Todos los locales</option>
+                          <template x-for="l in locales" x-bind:key="l.id">
+                            <option x-bind:value="l.id" x-text="l.nombre"></option>
+                          </template>
+                        </select>
+                      </template>
+                      <a class="btn-primary" href="#/ventas" x-show="canSell">+ Nueva venta</a>
+                    </div>
+                  </div>
+
+                  <p class="muted" x-show="loading">Cargando…</p>
+                  <p class="error" x-show="hasError" x-text="error"></p>
+                  <p class="muted" x-show="stockFallo">No se pudo cargar el stock.</p>
+
+                  <div class="kpi-grid">
+                    <template x-for="k in kpis" x-bind:key="k.key">
+                      <div class="kpi-card" x-bind:class="k.cls">
+                        <p class="kpi-label" x-text="k.label"></p>
+                        <p class="kpi-value" x-text="k.valor"></p>
+                      </div>
+                    </template>
+                  </div>
+
+                  <div class="dash-row" x-bind:class="rowCls">
+                    <div class="card chart-card">
+                      <div class="card-header">
+                        <h2>Últimos 7 días</h2>
+                        <span class="muted" x-text="totalSemana"></span>
+                      </div>
+                      <div class="chart-wrap">
+                        <canvas x-ref="grafico" role="img" aria-label="Ventas de los últimos 7 días"></canvas>
+                      </div>
+                    </div>
+
+                    <template x-if="showStock">
+                      <div class="card reponer-card">
+                        <div class="card-header">
+                          <h2>A reponer</h2>
+                        </div>
+                        <ul class="reponer-list">
+                          <template x-for="p in reponer" x-bind:key="p.id">
+                            <li class="item">
+                              <div>
+                                <strong x-text="p.nombre"></strong>
+                                <small class="sku" x-show="p.detalle" x-text="p.detalle"></small>
+                              </div>
+                              <span class="stock-pill" x-text="p.stock"></span>
+                            </li>
+                          </template>
+                          <li class="vacio muted" x-show="reponerVacio">Todo en orden.</li>
+                        </ul>
+                      </div>
+                    </template>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-header">
+                      <h2>Ventas recientes</h2>
+                      <a class="link" href="#/ventas" x-show="canSell">Ir a ventas ›</a>
+                    </div>
+                    <div class="table-wrap">
+                      <table class="recientes-table">
+                        <thead>
+                          <tr><th>N°</th><th>Hora</th><th>Local</th><th>Vendedor</th><th class="num">Total</th></tr>
+                        </thead>
+                        <tbody>
+                          <template x-for="v in recientes" x-bind:key="v.key">
+                            <tr class="reciente" x-bind:class="v.cls">
+                              <td><code x-text="v.numero"></code></td>
+                              <td x-text="v.hora"></td>
+                              <td x-text="v.local"></td>
+                              <td x-text="v.vendedor"></td>
+                              <td class="num" x-text="v.total"></td>
+                            </tr>
+                          </template>
+                          <tr class="vacio" x-show="noRecientes"><td colspan="5" class="muted">Sin ventas recientes.</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </template>
+
+              <template x-if="notPanel">
+                <div>
+                  <h1 x-text="title"></h1>
+                  <p class="placeholder" x-text="placeholderText"></p>
+                </div>
+              </template>
             </main>
           </div>
         </div>

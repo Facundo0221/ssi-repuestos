@@ -3,7 +3,7 @@ import { getItem, setItem, removeItem } from './storage.js';
 import { parseRoute, isAllowed, landingFor } from './routes.js';
 
 const SIN_TENANT = { slug: '', nombre: '' };
-const SIN_USUARIO = { username: '', rol: '', local_id: null };
+const SIN_USUARIO = { username: '', nombre_real: '', rol: '', local_id: null };
 
 export function registerStores(Alpine) {
   // El tema se aplica ya al registrar: evita el parpadeo claro/oscuro.
@@ -16,6 +16,7 @@ export function registerStores(Alpine) {
       this.dark = !this.dark;
       setItem('theme', this.dark ? 'dark' : 'light');
       document.documentElement.dataset.theme = this.dark ? 'dark' : 'light';
+      window.dispatchEvent(new Event('ssi:theme')); // el grafico del Dashboard se redibuja
     },
   });
 

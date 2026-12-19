@@ -10,9 +10,18 @@ import '@fontsource/jetbrains-mono/500.css';
 import './styles/main.css';
 import { registerStores } from './stores.js';
 import { registerComponents } from './components.js';
+import { registerDashboard } from './dashboard.js';
+import { setUnauthorizedHandler } from './api.js';
 
 registerStores(Alpine);
 registerComponents(Alpine);
+registerDashboard(Alpine);
+
+// Un 401 en cualquier pantalla cierra la sesion y vuelve al login.
+setUnauthorizedHandler(() => {
+  Alpine.store('session').clear();
+  Alpine.store('router').guard();
+});
 
 Alpine.store('router').start();
 Alpine.store('session')

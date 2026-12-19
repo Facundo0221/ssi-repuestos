@@ -13,7 +13,8 @@
     "@alpinejs/csp": "^3.14.9",
     "@fontsource/barlow": "^5.1.0",
     "@fontsource/barlow-condensed": "^5.1.0",
-    "@fontsource/jetbrains-mono": "^5.1.0"
+    "@fontsource/jetbrains-mono": "^5.1.0",
+    "chart.js": "4.4.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

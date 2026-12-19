@@ -62,6 +62,17 @@ export function registerComponents(Alpine) {
     get themeLabel() {
       return this.$store.ui.dark ? 'Claro' : 'Oscuro';
     },
+    get isPanel() {
+      return this.$store.router.current === 'panel';
+    },
+    get notPanel() {
+      return !this.isPanel;
+    },
+    get placeholderText() {
+      return this.$store.router.current === 'sin-acceso'
+        ? 'Tu usuario no tiene secciones habilitadas. Pedile al administrador que revise tus permisos.'
+        : 'Sección en construcción.';
+    },
     // Los items prohibidos no se renderizan (no alcanza con ocultarlos).
     get visibleGroups() {
       const s = this.$store.session;

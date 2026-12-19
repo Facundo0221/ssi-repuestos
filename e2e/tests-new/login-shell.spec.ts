@@ -37,6 +37,16 @@ const json = (status: number, body: unknown) => ({
 
 async function mockConfig(page: Page, cfg: unknown, status = 200) {
   await page.route('**/api/tenant/config', r => r.fulfill(json(status, cfg)));
+  // B2b: root y gerente aterrizan en el Dashboard; respuestas vacias para no pegarle al backend.
+  await page.route(/\/api\/ventas\/panel/, r => r.fulfill(json(200, {
+    hoy: { total: '0.00', tickets: 0, promedio: '0.00' }, serie_7_dias: [], recientes: [],
+  })));
+  await page.route(/\/api\/ventas\/estadisticas\/generales/, r => r.fulfill(json(200, {
+    total_productos: 0, productos_sin_stock: 0, productos_stock_bajo: 0,
+    total_ventas_hoy: 0, monto_ventas_hoy: '0', por_local: [],
+  })));
+  await page.route(/\/api\/productos\//, r => r.fulfill(json(200, [])));
+  await page.route(/\/api\/locales\//, r => r.fulfill(json(200, [])));
 }
 
 // Token ya guardado antes de que cargue la app (cada navegacion arranca de cero).

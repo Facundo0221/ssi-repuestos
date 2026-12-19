@@ -1,9 +1,10 @@
 // Una sola tabla alimenta el menu lateral y el guard de rutas.
 //   modules: TODOS tienen que estar ON para el tenant.
 //   roles:   si se define, el rol del usuario tiene que estar incluido.
+//   group:   si no se define, la ruta no aparece en el menu.
 // Mismo contrato que el legacy: Locales pide `locales` e `inventario` (la polleria no lo ve).
 export const ROUTES = {
-  panel: { title: 'Panel', group: 'Operación' },
+  panel: { title: 'Panel', group: 'Operación', roles: ['root', 'gerente'] },
   ventas: { title: 'Ventas', group: 'Operación', modules: ['ventas'] },
   historial: { title: 'Historial', group: 'Operación', modules: ['ventas'] },
   'cierre-caja': { title: 'Cierre de caja', group: 'Operación', modules: ['ventas', 'cierre_caja'] },
@@ -11,6 +12,8 @@ export const ROUTES = {
   reportes: { title: 'Reportes', group: 'Gestión', modules: ['ventas', 'reportes'], roles: ['root', 'gerente'] },
   locales: { title: 'Locales', group: 'Gestión', modules: ['locales', 'inventario'], roles: ['root', 'gerente'] },
   usuarios: { title: 'Usuarios', group: 'Gestión', modules: ['usuarios'], roles: ['root'] },
+  // Destino de ultimo recurso: usuario sin ninguna seccion habilitada. No aparece en el menu.
+  'sin-acceso': { title: 'Sin acceso' },
 };
 
 export const GROUPS = ['Operación', 'Catálogo', 'Gestión'];
@@ -27,8 +30,10 @@ export function isAllowed(route, rol, modules) {
   return (def.modules || []).every((m) => modules[m] === true);
 }
 
-// El vendedor aterriza en Ventas (como el legacy); si no la tiene, en el Panel.
+// Primera ruta permitida: el vendedor prefiere Ventas (como el legacy), el resto el Panel.
+// Si no tiene ninguna, 'sin-acceso' (evita dejarlo en una ruta que no puede ver).
 export function landingFor(rol, modules) {
-  const home = rol === 'vendedor' ? 'ventas' : 'panel';
-  return isAllowed(home, rol, modules) ? home : 'panel';
+  const preferida = rol === 'vendedor' ? 'ventas' : 'panel';
+  const candidatas = [preferida, ...Object.keys(ROUTES)];
+  return candidatas.find((r) => isAllowed(r, rol, modules)) ?? 'sin-acceso';
 }
