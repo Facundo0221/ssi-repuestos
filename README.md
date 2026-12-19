@@ -1,261 +1,334 @@
-MotorRepuesto SSI
+# ssi-repuestos
 
-Sistema de gestión para tienda de repuestos de motos.
+SaaS **multi-tenant y multi-nicho** para comercios: ventas, catálogo, locales, cierre de caja y reportes.
+Nació como panel para un negocio de repuestos de motos (el tenant "legacy", `motorepuesto`) y hoy se
+adapta a otros rubros activando o desactivando **módulos** por negocio (por ejemplo, una pollería que
+vende por kg y no maneja stock).
 
-API FastAPI + PostgreSQL + frontend Nginx, todo en Docker Compose.
-El esquema lo gestiona Alembic; los seeds corren desde un servicio
-one-shot (migrate) antes de que arranque el backend.
-Requisitos
+> Estado, decisiones y pendientes: [`ESTADO_ACTUAL.md`](ESTADO_ACTUAL.md).
 
-    Docker + Docker Compose v2
+## Stack
 
-Arranque
-1. Configurar variables de entorno
+| Capa | Tecnología |
+|---|---|
+| Backend | FastAPI, SQLAlchemy 2.0, Alembic, Python 3.11 |
+| Base de datos | PostgreSQL 16 con Row Level Security |
+| Frontend nuevo | Vite 6 + Alpine.js (build CSP), en `frontend/` (en construcción) |
+| Frontend legacy | `frontend/dashboard4.html` servido por nginx (sigue en producción hasta el cutover) |
+| Tests | pytest (backend), Playwright (e2e) |
+| Infra | Docker Compose, GitHub Actions |
 
-El proyecto usa un único .env en la raíz, que alimenta tanto a Docker Compose (credenciales de Postgres) como a los contenedores backend y migrate (ROOT_PASSWORD, SECRET_KEY, CORS).
+Todo corre en Docker: no hace falta tener Python ni Node instalados en la máquina.
 
-cp .env.example .env
+## Estructura
 
-Editá .env y reemplazá todos los valores cambia_esto_por_....
-2. Generar los secretos
+```
+backend/            API (app/), migraciones (alembic), tests (tests/)
+  app/routers/      auth, usuarios, locales, categorias, productos, ventas, importar, config
+  app/core/         tenant, módulos y plantillas (catalog.py), seeds, modelos de plataforma
+frontend/           dashboard4.html (legacy) + app nueva en src/ (Vite + Alpine CSP)
+e2e/                tests Playwright: tests/ (legacy) y tests-new/ (frontend nuevo)
+docker-compose.yml          stack de desarrollo (db, backend, frontend, migrate)
+docker-compose.test.yml     base temporal y runner de pytest
+docker-compose.e2e.yml      frontend legacy + frontend nuevo + Playwright
+.github/workflows/ci.yml    pytest + ruff + check_schema + e2e
+```
 
-SECRET_KEY (firma de JWT):
+## Cómo levantarlo
 
-python3 -c "import secrets; print(secrets.token_urlsafe(64))"
-
-POSTGRES_PASSWORD y ROOT_PASSWORD: el mismo comando sirve. Usá cadenas largas y únicas, distintas entre sí.
-
-    ⚠️ Si ya tenías una base creada con una password anterior, Postgres no aplica POSTGRES_PASSWORD sobre un volumen existente. Para empezar limpio:
-
-    docker compose down -v
-
-    Eso borra todos los datos. Si querés conservarlos, cambiá la password dentro de Postgres con ALTER USER postgres PASSWORD '...';.
-
-3. Levantar
-
+```bash
 docker compose up -d --build
+```
 
-Orden de arranque:
+Servicios: `db` (Postgres), `migrate` (corre las migraciones y el seed y termina), `backend` (FastAPI
+en el puerto 8000, **solo dentro de la red de Docker**) y `frontend` (nginx, expone el puerto **80** con
+el panel legacy y el proxy `/api/`).
 
-db (healthy) → migrate (corre alembic + seed y termina) → backend (healthy) → frontend
+> **Regla:** después de cambiar código del backend, reconstruir antes de probar contra el stack:
+> `docker compose up -d --build backend`. Si el contenedor sigue figurando `Running` en vez de
+> `Recreated`, forzar con `docker compose up -d --force-recreate backend`.
+> **Nunca** usar `docker compose down -v`: borra los datos de desarrollo.
 
-    Frontend: http://localhost
+### Frontend nuevo (en desarrollo)
 
-    API (Swagger): http://localhost/api/docs (según config de nginx)
+Se construye con Docker y se sirve aparte en el puerto 8081, conectado a la red del stack para que `/api/`
+llegue al backend:
 
-    Postgres: localhost:5432 (solo dentro de la red interna)
+```bash
+docker compose -f docker-compose.e2e.yml build frontend-new
+NET=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' motorespuesto_db)
+docker run --rm -p 8081:80 --network "$NET" ssi-e2e-frontend-new
+```
 
-Si migrate falla, el backend no arranca. Revisá:
+Luego abrir `http://localhost:8081`. El build corre `eslint` y `vite build` dentro de la imagen.
 
-docker compose logs migrate
-4. Verificar que el seed creó el root
+## Tests
 
-docker compose logs migrate | grep -i root
+```bash
+# Backend (pytest contra un Postgres 16 temporal)
+docker compose -f docker-compose.test.yml run --rm tests -q
 
-Debe aparecer:
+# Lint y esquema
+docker compose -f docker-compose.test.yml run --rm --entrypoint sh tests -c "ruff check . && python -m scripts.check_schema"
 
-    ✓ Usuario root creado (password desde ROOT_PASSWORD env) — primera vez
+# End to end (legacy + frontend nuevo)
+docker compose -f docker-compose.e2e.yml build
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose -f docker-compose.e2e.yml run --rm e2e
+docker compose -f docker-compose.e2e.yml down
+```
 
-    ✓ Usuario root ya existe. — arranques posteriores
+El `conftest` aborta si la base de pruebas no termina en `_test`, así que los tests no pueden tocar los
+datos de desarrollo.
 
-Iniciá sesión con usuario root y la contraseña de ROOT_PASSWORD.
-Servicios
-Servicio	Propósito	Ciclo de vida
-db	Postgres 16	restart: unless-stopped
-migrate	Alembic + seed	One-shot, restart: "no", exit 0
-backend	FastAPI (2 workers)	restart: unless-stopped
-frontend	Nginx	restart: unless-stopped
+## Multi-tenancy
 
-backend depende de migrate con condition: service_completed_successfully. Si migrate falla, backend no arranca.
-Migraciones (Alembic)
+- **Una sola base compartida**, con `tenant_id` en cada tabla de negocio.
+- **Cuatro barreras**: filtro automático del ORM (`TenantMixin`), asignación de `tenant_id` en
+  `before_flush`, SQL crudo con `AND tenant_id = :tid` explícito y **RLS de Postgres** como última barrera.
+- El backend conecta con el rol `app_user` (sin superusuario y sin `BYPASSRLS`); las migraciones y la CLI usan
+  `postgres`.
+- **Login**: `negocio` (slug) + usuario + contraseña. El JWT lleva el `tid` del tenant.
+- **Módulos**: 20 en el catálogo, activables por negocio y agrupados en plantillas (Repuestos, Venta de
+  productos, Genérica). `GET /tenant/config` le dice al frontend qué mostrar.
 
-El esquema vive en backend/migrations/versions/. La migración inicial (d5e4659cae45_baseline.py) crea las 10 tablas y los 3 CHECK constraints.
-Ver la revisión actual
+## Dar de alta un negocio
 
-docker compose run --rm migrate alembic current
-Aplicar todas las migraciones pendientes
+```bash
+PROVISION_PASSWORD='<clave-del-admin>' docker compose run --rm -e PROVISION_PASSWORD migrate \
+  python -m app.scripts.cli_provision --slug <slug> --nombre "<Nombre>" \
+  --template venta-productos --admin-user admin [--dry-run]
+```
 
-docker compose run --rm migrate alembic upgrade head
-Revertir TODO (deja solo alembic_version) — ⚠️ BORRA TODOS LOS DATOS
+Crea el tenant, activa los módulos de la plantilla, un local "Principal" y un usuario `admin` (root)
+asignado a ese local. Probar siempre primero con `--dry-run`.
 
-docker compose run --rm migrate alembic downgrade base
-Crear una nueva migración tras cambiar models.py
-(requiere que la DB esté en head: correr upgrade head antes)
+**Nunca hacer ventas de prueba en un negocio real**: quedarían en su historial.
 
-docker compose run --rm migrate alembic revision --autogenerate -m "descripcion"
-Verificar que models.py y la DB están alineados
+## Convenciones
 
-docker compose run --rm migrate python -m scripts.check_schema
+- Comentarios y mensajes en español.
+- Esquema solo con Alembic (sin `create_all`). Las migraciones que tocan `server_default` se escriben a mano.
+- Cada cambio de backend lleva tests, y `pytest`, `ruff` y `check_schema` tienen que pasar antes de commitear.
+- La interfaz nueva no usa scripts ni estilos en línea (CSP estricta) y las rutas son de hash (`#/ventas`).# ssi-repuestos
 
-Regla: cada cambio en backend/app/models.py requiere una migración nueva. Si no, check_schema.py falla y alembic upgrade head en una DB limpia no va a reflejar el modelo.
+SaaS **multi-tenant y multi-nicho** para comercios: ventas, catálogo, locales, cierre de caja y reportes.
+Nació como panel para un negocio de repuestos de motos (el tenant "legacy", `motorepuesto`) y hoy se
+adapta a otros rubros activando o desactivando **módulos** por negocio (por ejemplo, una pollería que
+vende por kg y no maneja stock).
 
-    ⚠️ alembic downgrade base es destructivo: borra las 10 tablas y deja solo alembic_version. Después hay que correr upgrade head + python -m app.seed para volver al estado funcional.
+> Estado, decisiones y pendientes: [`ESTADO_ACTUAL.md`](ESTADO_ACTUAL.md).
 
-Seeds
-Archivo	Qué hace	Cuándo corre
-backend/app/seed.py	Crea el usuario root si no existe	Automático en migrate
-backend/app/seed_demo.py	Datos de ejemplo (2 locales, 6 categorías, 3 productos)	Manual, opcional
-Correr el seed de producción a mano
+## Stack
 
-docker compose run --rm migrate python -m app.seed
-Correr el seed de demo
+| Capa | Tecnología |
+|---|---|
+| Backend | FastAPI, SQLAlchemy 2.0, Alembic, Python 3.11 |
+| Base de datos | PostgreSQL 16 con Row Level Security |
+| Frontend nuevo | Vite 6 + Alpine.js (build CSP), en `frontend/` (en construcción) |
+| Frontend legacy | `frontend/dashboard4.html` servido por nginx (sigue en producción hasta el cutover) |
+| Tests | pytest (backend), Playwright (e2e) |
+| Infra | Docker Compose, GitHub Actions |
 
-docker compose run --rm migrate python -m app.seed_demo
+Todo corre en Docker: no hace falta tener Python ni Node instalados en la máquina.
 
-Ambos son idempotentes.
-Variables de entorno
+## Estructura
 
-Todas viven en .env (raíz). El archivo .env.example documenta cada una.
-Variable	Obligatoria	Uso
-POSTGRES_USER	Sí	Usuario de Postgres
-POSTGRES_PASSWORD	Sí	Contraseña de Postgres
-POSTGRES_DB	Sí	Nombre de la base
-ROOT_PASSWORD	Sí	Contraseña del root creado por el seed (mín. 10 chars, no cambia_esto*)
-SECRET_KEY	Sí	Firma de JWT (mín. 32 chars, no cambia_esto*)
-TOKEN_EXPIRE_MINUTES	No	Minutos de validez del token (default 300)
-ALLOWED_ORIGINS	No	Orígenes CORS separados por coma
+```
+backend/            API (app/), migraciones (alembic), tests (tests/)
+  app/routers/      auth, usuarios, locales, categorias, productos, ventas, importar, config
+  app/core/         tenant, módulos y plantillas (catalog.py), seeds, modelos de plataforma
+frontend/           dashboard4.html (legacy) + app nueva en src/ (Vite + Alpine CSP)
+e2e/                tests Playwright: tests/ (legacy) y tests-new/ (frontend nuevo)
+docker-compose.yml          stack de desarrollo (db, backend, frontend, migrate)
+docker-compose.test.yml     base temporal y runner de pytest
+docker-compose.e2e.yml      frontend legacy + frontend nuevo + Playwright
+.github/workflows/ci.yml    pytest + ruff + check_schema + e2e
+```
 
-Si falta una obligatoria, docker compose aborta con Falta POSTGRES_PASSWORD en .env de la raíz, o el contenedor migrate/backend falla con RuntimeError. No hay valores por defecto inseguros (nada de root1234 ni postgres:postgres).
-Tests
+## Cómo levantarlo
 
-Los tests corren en Docker contra una base aislada (motorespuesto_test). El conftest.py se niega a correr si la base no termina en _test, para no borrar la base de desarrollo.
-Correr todos los tests
+```bash
+docker compose up -d --build
+```
 
-docker compose -f docker-compose.test.yml run --rm tests
-Correr un test específico
+Servicios: `db` (Postgres), `migrate` (corre las migraciones y el seed y termina), `backend` (FastAPI
+en el puerto 8000, **solo dentro de la red de Docker**) y `frontend` (nginx, expone el puerto **80** con
+el panel legacy y el proxy `/api/`).
 
-docker compose -f docker-compose.test.yml run --rm tests pytest tests/test_ventas.py -v
-Correr con coverage
+> **Regla:** después de cambiar código del backend, reconstruir antes de probar contra el stack:
+> `docker compose up -d --build backend`. Si el contenedor sigue figurando `Running` en vez de
+> `Recreated`, forzar con `docker compose up -d --force-recreate backend`.
+> **Nunca** usar `docker compose down -v`: borra los datos de desarrollo.
 
-docker compose -f docker-compose.test.yml run --rm tests pytest --cov=app --cov-report=term-missing
-Lint (ruff, solo errores reales)
+### Frontend nuevo (en desarrollo)
 
-ruff está configurado con solo 3 reglas: F821 (undefined name — habría atrapado el bug del IntegrityError de S0-2), F811 (redefinition), E9 (syntax). No impone estilo.
+Se construye con Docker y se sirve aparte en el puerto 8081, conectado a la red del stack para que `/api/`
+llegue al backend:
 
-docker compose run --rm -v $(pwd)/backend:/app backend sh -c "
-pip install -q -r requirements-dev.txt && ruff check app/
-"
-CI
+```bash
+docker compose -f docker-compose.e2e.yml build frontend-new
+NET=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' motorespuesto_db)
+docker run --rm -p 8081:80 --network "$NET" ssi-e2e-frontend-new
+```
 
-GitHub Actions corre ruff + alembic upgrade head + pytest en cada push a main y en cada PR. Ver .github/workflows/ci.yml.
-Suite actual (21 tests)
-Archivo	Tests	Qué cubre
-test_config.py	8	Guards de ROOT_PASSWORD, SECRET_KEY, DATABASE_URL (S0-1b)
-test_acceso.py	7	401 sin token, 200 con token, token inválido (S0-2)
-test_margen.py	1	precio_historial.usuario_id = usuario real, no 1 hardcodeado (S0-2)
-test_ventas.py	3	Venta descuenta stock, anular repone, stock insuficiente → 400 (S0-4.5)
-test_schema.py	2	models.py alineado con DB, Alembic en head (S0-3)
-Seguridad
+Luego abrir `http://localhost:8081`. El build corre `eslint` y `vite build` dentro de la imagen.
 
-    .env está en .gitignore; nunca commitearlo.
+## Tests
 
-    ROOT_PASSWORD y SECRET_KEY no tienen fallback: si faltan o son débiles, el arranque falla con RuntimeError. Así no puede aparecer un root/root1234 en producción.
+```bash
+# Backend (pytest contra un Postgres 16 temporal)
+docker compose -f docker-compose.test.yml run --rm tests -q
 
-    SECRET_KEY debe ser única por despliegue. Si se filtra, rotarla invalida todas las sesiones (los usuarios deben re-loguearse).
+# Lint y esquema
+docker compose -f docker-compose.test.yml run --rm --entrypoint sh tests -c "ruff check . && python -m scripts.check_schema"
 
-    Si alguna vez un .env con secretos reales llegó al repo, rotá las credenciales: el historial de Git conserva los valores viejos aunque borres el archivo.
+# End to end (legacy + frontend nuevo)
+docker compose -f docker-compose.e2e.yml build
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose -f docker-compose.e2e.yml run --rm e2e
+docker compose -f docker-compose.e2e.yml down
+```
 
-Estructura
+El `conftest` aborta si la base de pruebas no termina en `_test`, así que los tests no pueden tocar los
+datos de desarrollo.
 
-.
-├── .env.example # plantilla de variables (SÍ se versiona)
-├── .gitignore
-├── docker-compose.yml
-├── docker-compose.test.yml # tests aislados (DB en tmpfs)
-├── README.md
-├── .github/
-│ └── workflows/
-│ └── ci.yml # GitHub Actions: ruff + alembic + pytest
-├── backend/
-│ ├── Dockerfile
-│ ├── requirements.txt
-│ ├── requirements-dev.txt # pytest, ruff, httpx
-│ ├── pyproject.toml # config pytest + ruff
-│ ├── alembic.ini
-│ ├── migrations/
-│ │ ├── env.py
-│ │ ├── script.py.mako
-│ │ └── versions/
-│ │ └── d5e4659cae45_baseline.py
-│ ├── scripts/
-│ │ └── check_schema.py
-│ ├── tests/
-│ │ ├── conftest.py # guard _test + fixtures
-│ │ ├── test_config.py # 8 tests
-│ │ ├── test_acceso.py # 7 tests
-│ │ ├── test_margen.py # 1 test
-│ │ ├── test_ventas.py # 3 tests
-│ │ └── test_schema.py # 2 tests
-│ └── app/
-│ ├── main.py # solo declara la app
-│ ├── seed.py # seed de producción (root)
-│ ├── seed_demo.py # seed de datos de ejemplo
-│ ├── auth.py
-│ ├── database.py
-│ ├── models.py
-│ ├── schemas.py
-│ └── routers/
-└── frontend/
-├── dockerfile
-├── nginx.conf
-└── dashboard4.html
-Comandos útiles
-Ver logs del backend
+## Multi-tenancy
 
-docker compose logs -f backend
-Ver logs del migrate (última corrida)
+- **Una sola base compartida**, con `tenant_id` en cada tabla de negocio.
+- **Cuatro barreras**: filtro automático del ORM (`TenantMixin`), asignación de `tenant_id` en
+  `before_flush`, SQL crudo con `AND tenant_id = :tid` explícito y **RLS de Postgres** como última barrera.
+- El backend conecta con el rol `app_user` (sin superusuario y sin `BYPASSRLS`); las migraciones y la CLI usan
+  `postgres`.
+- **Login**: `negocio` (slug) + usuario + contraseña. El JWT lleva el `tid` del tenant.
+- **Módulos**: 20 en el catálogo, activables por negocio y agrupados en plantillas (Repuestos, Venta de
+  productos, Genérica). `GET /tenant/config` le dice al frontend qué mostrar.
 
-docker compose logs migrate
-Entrar a Postgres
+## Dar de alta un negocio
 
-docker compose exec db psql -U postgres -d motorespuesto
-Rebuild tras cambios en backend
+```bash
+PROVISION_PASSWORD='<clave-del-admin>' docker compose run --rm -e PROVISION_PASSWORD migrate \
+  python -m app.scripts.cli_provision --slug <slug> --nombre "<Nombre>" \
+  --template venta-productos --admin-user admin [--dry-run]
+```
 
-docker compose up -d --build backend
-Bajar todo (sin borrar la DB)
+Crea el tenant, activa los módulos de la plantilla, un local "Principal" y un usuario `admin` (root)
+asignado a ese local. Probar siempre primero con `--dry-run`.
 
-docker compose down
-Bajar TODO y borrar la DB (la próxima vez migrate la recrea)
+**Nunca hacer ventas de prueba en un negocio real**: quedarían en su historial.
 
-docker compose down -v
-Correr migrate a mano (sin reiniciar backend)
+## Convenciones
 
-docker compose run --rm migrate alembic upgrade head
-docker compose run --rm migrate python -m app.seed
-Problemas conocidos
+- Comentarios y mensajes en español.
+- Esquema solo con Alembic (sin `create_all`). Las migraciones que tocan `server_default` se escriben a mano.
+- Cada cambio de backend lleva tests, y `pytest`, `ruff` y `check_schema` tienen que pasar antes de commitear.
+- La interfaz nueva no usa scripts ni estilos en línea (CSP estricta) y las rutas son de hash (`#/ventas`).# ssi-repuestos
 
-    El primer docker compose up puede tardar ~60s (build + DB healthy + migrate + backend healthy).
+SaaS **multi-tenant y multi-nicho** para comercios: ventas, catálogo, locales, cierre de caja y reportes.
+Nació como panel para un negocio de repuestos de motos (el tenant "legacy", `motorepuesto`) y hoy se
+adapta a otros rubros activando o desactivando **módulos** por negocio (por ejemplo, una pollería que
+vende por kg y no maneja stock).
 
-    Si migrate queda en Exited (1), el backend no arranca. Ver docker compose logs migrate.
+> Estado, decisiones y pendientes: [`ESTADO_ACTUAL.md`](ESTADO_ACTUAL.md).
 
-    alembic revision --autogenerate falla con Target database is not up to date si la DB no está en head. Solución: upgrade head antes.
+## Stack
 
-    Los tests usan TestClient(app) directo, sin nginx. Los paths van sin el prefijo /api/ (ej. /auth/login, no /api/auth/login). Si se testea contra http://localhost (con nginx), sí lleva /api/.
+| Capa | Tecnología |
+|---|---|
+| Backend | FastAPI, SQLAlchemy 2.0, Alembic, Python 3.11 |
+| Base de datos | PostgreSQL 16 con Row Level Security |
+| Frontend nuevo | Vite 6 + Alpine.js (build CSP), en `frontend/` (en construcción) |
+| Frontend legacy | `frontend/dashboard4.html` servido por nginx (sigue en producción hasta el cutover) |
+| Tests | pytest (backend), Playwright (e2e) |
+| Infra | Docker Compose, GitHub Actions |
 
-    SQLAlchemy 2.0.23 (el que fija requirements.txt) no arranca en Python 3.13. No subir la versión de Python de la imagen sin actualizar SQLAlchemy.
+Todo corre en Docker: no hace falta tener Python ni Node instalados en la máquina.
 
+## Estructura
 
-## Plataforma (multi-tenant)
+```
+backend/            API (app/), migraciones (alembic), tests (tests/)
+  app/routers/      auth, usuarios, locales, categorias, productos, ventas, importar, config
+  app/core/         tenant, módulos y plantillas (catalog.py), seeds, modelos de plataforma
+frontend/           dashboard4.html (legacy) + app nueva en src/ (Vite + Alpine CSP)
+e2e/                tests Playwright: tests/ (legacy) y tests-new/ (frontend nuevo)
+docker-compose.yml          stack de desarrollo (db, backend, frontend, migrate)
+docker-compose.test.yml     base temporal y runner de pytest
+docker-compose.e2e.yml      frontend legacy + frontend nuevo + Playwright
+.github/workflows/ci.yml    pytest + ruff + check_schema + e2e
+```
 
-A partir de S1-1, el backend tiene una capa de plataforma separada de las tablas de negocio:
+## Cómo levantarlo
 
-- `backend/app/core/models_platform.py` — `tenants`, `templates`, `modules`, `template_modules`, `tenant_modules`, `platform_users`
-- `backend/app/core/catalog.py` — 20 módulos (12 disponibles, 8 próximamente) + 3 plantillas (Repuestos, Venta de productos, Genérica)
-- `backend/app/core/seeds.py` — carga idempotente del catálogo (corre desde `migrate`)
+```bash
+docker compose up -d --build
+```
 
-**Estado actual:** las tablas de plataforma existen y el catálogo está cargado, pero las tablas de negocio (`productos`, `ventas`, etc.) todavía **no** tienen `tenant_id`. Eso llega en S1-2.
+Servicios: `db` (Postgres), `migrate` (corre las migraciones y el seed y termina), `backend` (FastAPI
+en el puerto 8000, **solo dentro de la red de Docker**) y `frontend` (nginx, expone el puerto **80** con
+el panel legacy y el proxy `/api/`).
 
-**Aislamiento:** por ahora es a nivel aplicación. RLS (Row-Level Security) llega en Sprint 2.
+> **Regla:** después de cambiar código del backend, reconstruir antes de probar contra el stack:
+> `docker compose up -d --build backend`. Si el contenedor sigue figurando `Running` en vez de
+> `Recreated`, forzar con `docker compose up -d --force-recreate backend`.
+> **Nunca** usar `docker compose down -v`: borra los datos de desarrollo.
 
-### Aislamiento por tenant (S1-2)
+### Frontend nuevo (en desarrollo)
 
-A partir de S1-2, las 10 tablas de negocio tienen `tenant_id` (UUID NOT NULL, FK a `tenants.id`).
+Se construye con Docker y se sirve aparte en el puerto 8081, conectado a la red del stack para que `/api/`
+llegue al backend:
 
-**Estado actual:** la columna existe y los datos existentes están en el tenant legacy `motorepuesto` (UUID fijo `00000000-0000-4000-8000-000000000001`). **El filtro automático por tenant, el login por slug y el JWT con `tid` llegan en S1-3.** Mientras tanto:
+```bash
+docker compose -f docker-compose.e2e.yml build frontend-new
+NET=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' motorespuesto_db)
+docker run --rm -p 8081:80 --network "$NET" ssi-e2e-frontend-new
+```
 
-- `tenant_id` tiene un `server_default` puente que apunta al legacy. Cualquier INSERT sin `tenant_id` explícito cae en el legacy.
-- **No dar de alta un segundo tenant real hasta S1-3.** El aislamiento no está aplicado todavía: una fila de un tenant puede referenciar datos de otro (por ejemplo, un producto con un local ajeno).
-- `usuarios.username` y `productos.codigo_barras` son únicos **por tenant**, no globales.
-- RLS llega en Sprint 2.
+Luego abrir `http://localhost:8081`. El build corre `eslint` y `vite build` dentro de la imagen.
 
-En S1-3 se quita el `server_default` puente, se agrega el filtro automático (with_loader_criteria o similar) y el login pasa a requerir el código de negocio (slug).
+## Tests
+
+```bash
+# Backend (pytest contra un Postgres 16 temporal)
+docker compose -f docker-compose.test.yml run --rm tests -q
+
+# Lint y esquema
+docker compose -f docker-compose.test.yml run --rm --entrypoint sh tests -c "ruff check . && python -m scripts.check_schema"
+
+# End to end (legacy + frontend nuevo)
+docker compose -f docker-compose.e2e.yml build
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose -f docker-compose.e2e.yml run --rm e2e
+docker compose -f docker-compose.e2e.yml down
+```
+
+El `conftest` aborta si la base de pruebas no termina en `_test`, así que los tests no pueden tocar los
+datos de desarrollo.
+
+## Multi-tenancy
+
+- **Una sola base compartida**, con `tenant_id` en cada tabla de negocio.
+- **Cuatro barreras**: filtro automático del ORM (`TenantMixin`), asignación de `tenant_id` en
+  `before_flush`, SQL crudo con `AND tenant_id = :tid` explícito y **RLS de Postgres** como última barrera.
+- El backend conecta con el rol `app_user` (sin superusuario y sin `BYPASSRLS`); las migraciones y la CLI usan
+  `postgres`.
+- **Login**: `negocio` (slug) + usuario + contraseña. El JWT lleva el `tid` del tenant.
+- **Módulos**: 20 en el catálogo, activables por negocio y agrupados en plantillas (Repuestos, Venta de
+  productos, Genérica). `GET /tenant/config` le dice al frontend qué mostrar.
+
+## Dar de alta un negocio
+
+```bash
+PROVISION_PASSWORD='<clave-del-admin>' docker compose run --rm -e PROVISION_PASSWORD migrate \
+  python -m app.scripts.cli_provision --slug <slug> --nombre "<Nombre>" \
+  --template venta-productos --admin-user admin [--dry-run]
+```
+
+Crea el tenant, activa los módulos de la plantilla, un local "Principal" y un usuario `admin` (root)
+asignado a ese local. Probar siempre primero con `--dry-run`.
+
+**Nunca hacer ventas de prueba en un negocio real**: quedarían en su historial.
+
+## Convenciones
+
+- Comentarios y mensajes en español.
+- Esquema solo con Alembic (sin `create_all`). Las migraciones que tocan `server_default` se escriben a mano.
+- Cada cambio de backend lleva tests, y `pytest`, `ruff` y `check_schema` tienen que pasar antes de commitear.
+- La interfaz nueva no usa scripts ni estilos en línea (CSP estricta) y las rutas son de hash (`#/ventas`).
