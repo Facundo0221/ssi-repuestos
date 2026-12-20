@@ -1,0 +1,90 @@
+# Produccion: proyecto ssi-prod. Se corre desde un clon separado (/opt/ssi-prod), nunca desde el arbol de dev.
+# Mismos nombres de servicio que dev (db, migrate, backend, frontend): el nginx legacy busca el host `backend`.
+# No publica db ni backend: solo el frontend, en ${FRONTEND_BIND}:${FRONTEND_PORT}.
+# Uso: docker compose -f docker-compose.prod.yml --env-file .env.prod <comando>
+
+name: ssi-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD es obligatorio en prod}
+      POSTGRES_DB: ${POSTGRES_DB:-motorespuesto}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-motorespuesto}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./backend
+    environment:
+      # Superusuario: corre alembic y el seed. NO es el rol de la app.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-motorespuesto}
+      # La migracion S1-6a crea app_user con esta clave.
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD es obligatorio en prod}
+      # seed.py crea el root del tenant legacy con esta clave (aborta si falta o es debil).
+      ROOT_PASSWORD: ${ROOT_PASSWORD:?ROOT_PASSWORD es obligatorio en prod}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY es obligatorio en prod}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS es obligatorio en prod}
+      TOKEN_EXPIRE_MINUTES: ${TOKEN_EXPIRE_MINUTES:-480}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head && python -m app.seed"
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      # La app conecta como app_user (RLS aplica).
+      DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-motorespuesto}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY es obligatorio en prod}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS es obligatorio en prod}
+      TOKEN_EXPIRE_MINUTES: ${TOKEN_EXPIRE_MINUTES:-480}
+    volumes:
+      # Imagenes de productos. El backup las incluye (scripts/backup.sh).
+      - static_data:/app/static
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # python:3.11-slim no trae curl.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  frontend:
+    # Legacy (frontend/dockerfile + frontend/nginx.conf). El frontend nuevo se despliega en el cutover.
+    build:
+      context: ./frontend
+      dockerfile: dockerfile
+    ports:
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # nginx escucha solo IPv4: con `localhost` el healthcheck puede resolver ::1 y fallar.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  static_data:
