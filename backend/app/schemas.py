@@ -56,8 +56,8 @@ class ProductoBase(BaseModel):
     marca: Optional[str] = None
     medida: Optional[str] = None
     codigo_barras: Optional[str] = None
-    stock: int = 0
-    stock_minimo: int = 0
+    stock: float = 0
+    stock_minimo: float = 0
     activo: bool = True
 
 class ProductoCreate(ProductoBase):
@@ -69,6 +69,18 @@ class ProductoCreate(ProductoBase):
     @classmethod
     def validar_textos(cls, v):
         return limpiar_texto(v)
+
+    @field_validator("precio", "precio_costo", "precio_oferta", "stock_minimo")
+    @classmethod
+    def validar_no_negativos(cls, v):
+        if v is not None and v < 0:
+            raise ValueError("No puede ser negativo")
+        return v
+
+    @field_validator("codigo_barras")
+    @classmethod
+    def codigo_vacio_a_none(cls, v):
+        return v or None
 
     @field_validator("imagen_url")
     @classmethod
@@ -92,14 +104,26 @@ class ProductoUpdate(BaseModel):
     marca: Optional[str] = None
     medida: Optional[str] = None
     codigo_barras: Optional[str] = None
-    stock: Optional[int] = None
-    stock_minimo: Optional[int] = None
+    stock: Optional[float] = None
+    stock_minimo: Optional[float] = None
     activo: Optional[bool] = None
     #sanitize
     @field_validator("nombre", "descripcion", "marca", "medida", "codigo_barras")
     @classmethod
     def validar_textos(cls, v):
         return limpiar_texto(v)
+
+    @field_validator("precio", "precio_costo", "precio_oferta", "stock_minimo")
+    @classmethod
+    def validar_no_negativos(cls, v):
+        if v is not None and v < 0:
+            raise ValueError("No puede ser negativo")
+        return v
+
+    @field_validator("codigo_barras")
+    @classmethod
+    def codigo_vacio_a_none(cls, v):
+        return v or None
 
     @field_validator("imagen_url")
     @classmethod
@@ -130,9 +154,9 @@ class ProductoMinimo(BaseModel):
     precio_costo: Optional[Decimal] = None
     precio_oferta: Optional[Decimal] = None
     margen_individual: Optional[Decimal] = None
-    stock: int
+    stock: float
     # FIX #3: stock_local expuesto cuando se filtra por local
-    stock_local: Optional[int] = None
+    stock_local: Optional[float] = None
     marca: Optional[str] = None
     medida: Optional[str] = None
     codigo_barras: Optional[str] = None
@@ -353,7 +377,7 @@ class VentaMensual(BaseModel):
 class ProductoTopVentas(BaseModel):
     producto_id: int
     nombre: str
-    cantidad_vendida: int
+    cantidad_vendida: float
     monto_total: Decimal
     ganancia_bruta: Decimal
 

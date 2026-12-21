@@ -183,6 +183,18 @@ def actualizar_producto(
 
     cambios = data.model_dump(exclude_unset=True)
 
+    for obligatorio in ("nombre", "precio", "unidad", "activo", "stock", "stock_minimo"):
+        if obligatorio in cambios and cambios[obligatorio] is None:
+            raise HTTPException(status_code=422, detail=f"{obligatorio} no puede ser null")
+
+    if cambios.get("codigo_barras"):
+        repetido = db.query(models.Producto).filter(
+            models.Producto.codigo_barras == cambios["codigo_barras"],
+            models.Producto.id != producto_id,
+        ).first()
+        if repetido:
+            raise HTTPException(status_code=400, detail="El código de barras ya está en uso")
+
     # Registrar historial si cambia el precio
     if "precio" in cambios and float(cambios["precio"]) != float(prod.precio):
         db.add(models.PrecioHistorial(
