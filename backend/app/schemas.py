@@ -16,7 +16,30 @@ class CategoriaBase(BaseModel):
     descripcion: Optional[str] = None
     icono: Optional[str] = None
 
-class CategoriaCreate(CategoriaBase): pass
+def _nombre_no_vacio(v):
+    v = limpiar_texto(v)
+    if not v:
+        raise ValueError("El nombre no puede estar vacío")
+    return v
+
+
+class CategoriaCreate(CategoriaBase):
+    @field_validator("nombre")
+    @classmethod
+    def nombre_valido(cls, v):
+        return _nombre_no_vacio(v)
+
+
+class CategoriaUpdate(BaseModel):
+    """PATCH: todos opcionales."""
+    nombre: Optional[str] = None
+    descripcion: Optional[str] = None
+    icono: Optional[str] = None
+
+    @field_validator("nombre")
+    @classmethod
+    def nombre_valido(cls, v):
+        return None if v is None else _nombre_no_vacio(v)
 
 class CategoriaOut(CategoriaBase):
     id: int
@@ -28,7 +51,20 @@ class SubcategoriaBase(BaseModel):
     nombre: str
     categoria_id: int
 
-class SubcategoriaCreate(SubcategoriaBase): pass
+class SubcategoriaCreate(SubcategoriaBase):
+    @field_validator("nombre")
+    @classmethod
+    def nombre_valido(cls, v):
+        return _nombre_no_vacio(v)
+
+
+class SubcategoriaUpdate(BaseModel):
+    nombre: Optional[str] = None
+
+    @field_validator("nombre")
+    @classmethod
+    def nombre_valido(cls, v):
+        return None if v is None else _nombre_no_vacio(v)
 
 class SubcategoriaOut(SubcategoriaBase):
     id: int

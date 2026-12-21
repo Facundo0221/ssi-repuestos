@@ -56,12 +56,15 @@ def listar_productos(
     solo_stock: bool = Query(False),
     stock_bajo: bool = Query(False),
     local_id: Optional[int] = Query(None),  # filtrar por stock del local
+    incluir_inactivos: bool = Query(False),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=1000),
     db: Session = Depends(get_db),
     _: models.Usuario = Depends(get_current_user),
 ):
-    query = db.query(models.Producto).filter(models.Producto.activo == True)
+    query = db.query(models.Producto)
+    if not incluir_inactivos:
+        query = query.filter(models.Producto.activo == True)
     if q:
         query = query.filter(or_(
             models.Producto.nombre.ilike(f"%{q}%"),
