@@ -64,3 +64,63 @@ export function fetchStockBajo() {
 export function fetchLocales() {
   return apiGet('/locales/');
 }
+
+// ── Categorias y subcategorias (B3.1) ────────────────────────────────────────
+// FastAPI devuelve `detail` como texto o, en un 422, como lista de { msg }.
+function textoDeDetalle(detail, porDefecto) {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail) && detail.length > 0 && typeof detail[0].msg === 'string') {
+    return detail[0].msg.replace(/^Value error, /, '');
+  }
+  return porDefecto;
+}
+
+async function apiSend(metodo, ruta, cuerpo) {
+  const init = { method: metodo, headers: cabeceras() };
+  if (cuerpo !== undefined) {
+    init.headers = { ...init.headers, 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(cuerpo);
+  }
+  const res = await fetch(API + ruta, init);
+  if (res.status === 401) {
+    onUnauthorized();
+    throw new Error('Sesión vencida');
+  }
+  if (!res.ok) {
+    const cuerpoError = await res.json().catch(() => ({}));
+    throw new Error(textoDeDetalle(cuerpoError.detail, `Error ${res.status}`));
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+export function fetchCategorias() {
+  return apiGet('/categorias/');
+}
+
+export function fetchSubcategorias(categoriaId) {
+  return apiGet(`/categorias/${categoriaId}/subcategorias`);
+}
+
+export function crearCategoria(nombre) {
+  return apiSend('POST', '/categorias/', { nombre });
+}
+
+export function crearSubcategoria(categoriaId, nombre) {
+  return apiSend('POST', '/categorias/subcategorias', { nombre, categoria_id: categoriaId });
+}
+
+export function editarCategoria(id, nombre) {
+  return apiSend('PATCH', `/categorias/${id}`, { nombre });
+}
+
+export function eliminarCategoria(id) {
+  return apiSend('DELETE', `/categorias/${id}`);
+}
+
+export function editarSubcategoria(id, nombre) {
+  return apiSend('PATCH', `/categorias/subcategorias/${id}`, { nombre });
+}
+
+export function eliminarSubcategoria(id) {
+  return apiSend('DELETE', `/categorias/subcategorias/${id}`);
+}

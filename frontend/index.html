@@ -154,7 +154,84 @@
                 </div>
               </template>
 
-              <template x-if="notPanel">
+              <template x-if="isCategorias">
+                <div class="categorias" x-data="categorias" x-on:keydown.escape.window="cerrarTodo">
+                  <div class="page-header">
+                    <h1>Categorías</h1>
+                    <button class="btn-primary" type="button" x-on:click="abrirNuevaCategoria">+ Nueva categoría</button>
+                  </div>
+
+                  <p class="muted" x-show="loading">Cargando…</p>
+                  <p class="error" x-show="hayError" x-text="error"></p>
+                  <div class="card cat-vacio" x-show="vacio">
+                    <p class="muted">Sin categorías. Creá la primera para poder clasificar tus productos.</p>
+                  </div>
+
+                  <div class="cat-grid">
+                    <template x-for="c in tarjetas" x-bind:key="c.id">
+                      <section class="card cat-card">
+                        <div class="card-header">
+                          <div>
+                            <h2 x-text="c.nombre"></h2>
+                            <small class="muted" x-text="c.resumen"></small>
+                          </div>
+                          <div class="row-actions">
+                            <button class="link-btn" type="button" data-tipo="categoria" x-bind:data-id="c.id" x-on:click="abrirEditar">Editar</button>
+                            <button class="link-btn danger" type="button" data-tipo="categoria" x-bind:data-id="c.id" x-on:click="pedirEliminar">Eliminar</button>
+                          </div>
+                        </div>
+                        <ul class="sub-list">
+                          <template x-for="s in c.subs" x-bind:key="s.id">
+                            <li class="sub-item">
+                              <span x-text="s.nombre"></span>
+                              <span class="row-actions">
+                                <button class="link-btn" type="button" data-tipo="subcategoria" x-bind:data-id="s.id" x-on:click="abrirEditar">Editar</button>
+                                <button class="link-btn danger" type="button" data-tipo="subcategoria" x-bind:data-id="s.id" x-on:click="pedirEliminar">Eliminar</button>
+                              </span>
+                            </li>
+                          </template>
+                          <li class="muted" x-show="c.sinSubs">Sin subcategorías.</li>
+                        </ul>
+                        <button class="btn-secondary" type="button" x-bind:data-id="c.id" x-on:click="abrirNuevaSub">+ Subcategoría</button>
+                      </section>
+                    </template>
+                  </div>
+
+                  <template x-if="modalAbierto">
+                    <div class="modal-backdrop" x-on:click.self="cerrarModal">
+                      <form class="modal" role="dialog" aria-modal="true" aria-label="Categoría" x-on:submit.prevent="guardar">
+                        <h2 x-text="modalTitulo"></h2>
+                        <p class="muted" x-show="hayContexto" x-text="modalContexto"></p>
+                        <label class="field">
+                          <span>Nombre</span>
+                          <input x-ref="campoNombre" x-model="nombre" maxlength="100" autocomplete="off" />
+                        </label>
+                        <p class="error" x-show="hayErrorModal" x-text="errorModal"></p>
+                        <div class="modal-actions">
+                          <button class="btn-secondary" type="button" x-on:click="cerrarModal">Cancelar</button>
+                          <button class="btn-primary" type="submit" x-bind:disabled="noPuedeGuardar" x-text="modalBoton"></button>
+                        </div>
+                      </form>
+                    </div>
+                  </template>
+
+                  <template x-if="confirmAbierto">
+                    <div class="modal-backdrop" x-on:click.self="cancelarConfirmar">
+                      <div class="modal" role="alertdialog" aria-modal="true" aria-label="Confirmar eliminación">
+                        <h2>Eliminar</h2>
+                        <p x-text="confirmTexto"></p>
+                        <p class="error" x-show="hayErrorConfirmar" x-text="errorConfirmar"></p>
+                        <div class="modal-actions">
+                          <button class="btn-secondary" type="button" x-on:click="cancelarConfirmar">Cancelar</button>
+                          <button class="btn-danger" type="button" x-bind:disabled="guardando" x-on:click="eliminar">Eliminar</button>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </template>
+
+              <template x-if="isPlaceholder">
                 <div>
                   <h1 x-text="title"></h1>
                   <p class="placeholder" x-text="placeholderText"></p>

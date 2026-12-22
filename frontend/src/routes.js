@@ -9,6 +9,7 @@ export const ROUTES = {
   historial: { title: 'Historial', group: 'Operación', modules: ['ventas'] },
   'cierre-caja': { title: 'Cierre de caja', group: 'Operación', modules: ['ventas', 'cierre_caja'] },
   productos: { title: 'Productos', group: 'Catálogo', modules: ['catalogo'], roles: ['root', 'gerente'] },
+  categorias: { title: 'Categorías', group: 'Catálogo', modules: ['catalogo'], roles: ['root', 'gerente'] },
   reportes: { title: 'Reportes', group: 'Gestión', modules: ['ventas', 'reportes'], roles: ['root', 'gerente'] },
   locales: { title: 'Locales', group: 'Gestión', modules: ['locales', 'inventario'], roles: ['root', 'gerente'] },
   usuarios: { title: 'Usuarios', group: 'Gestión', modules: ['usuarios'], roles: ['root'] },
