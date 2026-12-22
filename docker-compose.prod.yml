@@ -66,8 +66,30 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Frontend nuevo (Vite + Alpine). Convive con el legacy: cada negocio entra por su URL.
+  # El proxy inverso del servidor decide que URL apunta a cada puerto. No admite subpath
+  # (usa rutas absolutas /assets y /api): va en su propio puerto o subdominio.
+  frontend-new:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.vite
+    ports:
+      - "${FRONTEND_NEW_BIND:-127.0.0.1}:${FRONTEND_NEW_PORT:-8082}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # Frontend legacy: lo sigue usando motorepuesto hasta migrar Historial, Cierre, Reportes,
+  # Locales, Usuarios e Importar.
   frontend:
-    # Legacy (frontend/dockerfile + frontend/nginx.conf). El frontend nuevo se despliega en el cutover.
+    # Legacy (frontend/dockerfile + frontend/nginx.conf).
     build:
       context: ./frontend
       dockerfile: dockerfile
