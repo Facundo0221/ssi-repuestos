@@ -231,6 +231,193 @@
                 </div>
               </template>
 
+              <template x-if="isProductos">
+                <div class="productos" x-data="productos" x-on:keydown.escape.window="cerrarTodo">
+                  <div class="page-header">
+                    <div>
+                      <h1>Productos</h1>
+                      <p class="muted" x-text="resumen"></p>
+                    </div>
+                    <button class="btn-primary" type="button" x-on:click="abrirNuevo">+ Nuevo producto</button>
+                  </div>
+
+                  <div class="filtros">
+                    <input class="buscador" type="search" aria-label="Buscar productos" placeholder="Buscar por nombre, marca o código" autocomplete="off" x-model="q" />
+                    <select class="local-select" aria-label="Filtrar por subcategoría" x-model="filtroSub">
+                      <option value="">Todas las subcategorías</option>
+                      <template x-for="o in opcionesSub" x-bind:key="o.id">
+                        <option x-bind:value="o.id" x-text="o.label"></option>
+                      </template>
+                    </select>
+                    <label class="check"><input type="checkbox" x-model="soloOferta" /> Solo ofertas</label>
+                    <template x-if="inventarioOn">
+                      <label class="check"><input type="checkbox" x-model="soloStock" /> Con stock</label>
+                    </template>
+                    <template x-if="inventarioOn">
+                      <label class="check"><input type="checkbox" x-model="stockBajo" /> Stock bajo</label>
+                    </template>
+                    <label class="check"><input type="checkbox" x-model="verInactivos" /> Mostrar inactivos</label>
+                  </div>
+
+                  <p class="muted" x-show="loading">Cargando…</p>
+                  <p class="error" x-show="hayError" x-text="error"></p>
+
+                  <div class="card">
+                    <div class="table-wrap">
+                      <table class="productos-table">
+                        <thead>
+                          <tr>
+                            <th>Producto</th>
+                            <th>Subcategoría</th>
+                            <th>Marca</th>
+                            <th class="num">Precio</th>
+                            <th>Unidad</th>
+                            <template x-if="inventarioOn"><th class="num">Stock</th></template>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <template x-for="f in filas" x-bind:key="f.id">
+                            <tr class="fila" x-bind:class="f.cls">
+                              <td>
+                                <strong x-text="f.nombre"></strong>
+                                <small class="sku" x-show="f.hayCodigo" x-text="f.codigo"></small>
+                                <span class="tag-inactivo" x-show="f.inactivo">Inactivo</span>
+                              </td>
+                              <td x-text="f.clasificacion"></td>
+                              <td x-text="f.marca"></td>
+                              <td class="num">
+                                <span x-text="f.precio"></span>
+                                <small class="oferta" x-show="f.hayOferta" x-text="f.oferta"></small>
+                              </td>
+                              <td x-text="f.unidad"></td>
+                              <template x-if="inventarioOn"><td class="num"><span x-bind:class="f.stockCls" x-text="f.stock"></span></td></template>
+                              <td class="acciones">
+                                <button class="link-btn" type="button" x-bind:data-id="f.id" x-on:click="abrirEditar">Editar</button>
+                                <button class="link-btn danger" type="button" data-activar="false" x-show="f.activo" x-bind:data-id="f.id" x-on:click="pedirCambio">Desactivar</button>
+                                <button class="link-btn" type="button" data-activar="true" x-show="f.inactivo" x-bind:data-id="f.id" x-on:click="pedirCambio">Reactivar</button>
+                              </td>
+                            </tr>
+                          </template>
+                          <tr x-show="vacio"><td colspan="7" class="muted">Sin productos.</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <p class="muted nota-tabla" x-show="hayMas" x-text="masTexto"></p>
+                  </div>
+
+                  <template x-if="modalAbierto">
+                    <div class="modal-backdrop" x-on:click.self="cerrarModal">
+                      <form class="modal modal-wide" role="dialog" aria-modal="true" aria-label="Producto" x-on:submit.prevent="guardar">
+                        <h2 x-text="modalTitulo"></h2>
+                        <div class="form-grid">
+                          <label class="field span-2">
+                            <span>Nombre</span>
+                            <input x-ref="campoNombre" x-model="nombre" maxlength="250" autocomplete="off" />
+                          </label>
+                          <label class="field span-2">
+                            <span>Descripción</span>
+                            <textarea x-model="descripcion" rows="2"></textarea>
+                          </label>
+                          <label class="field">
+                            <span>Precio</span>
+                            <input x-model="precio" inputmode="decimal" autocomplete="off" placeholder="0,00" />
+                          </label>
+                          <label class="field">
+                            <span>Unidad</span>
+                            <select aria-label="Unidad" x-model="unidadSel">
+                              <option value="unidad">Unidad</option>
+                              <option value="kg">Kilogramo (kg)</option>
+                              <option value="litro">Litro</option>
+                              <option value="otro">Otra…</option>
+                            </select>
+                          </label>
+                          <template x-if="unidadEsOtro">
+                            <label class="field span-2">
+                              <span>Otra unidad</span>
+                              <input x-model="unidadOtro" maxlength="20" autocomplete="off" />
+                            </label>
+                          </template>
+                          <label class="field span-2">
+                            <span>Subcategoría</span>
+                            <select aria-label="Subcategoría" x-on:change="cambioSub">
+                              <option value="" x-bind:selected="sinSub">Sin subcategoría</option>
+                              <template x-for="o in opcionesModal" x-bind:key="o.id">
+                                <option x-bind:value="o.id" x-bind:selected="o.selected" x-text="o.label"></option>
+                              </template>
+                            </select>
+                          </label>
+                          <p class="muted span-2" x-show="sinOpcionesSub">
+                            Todavía no hay subcategorías. <a class="link" href="#/categorias">Crear categorías</a>
+                          </p>
+                          <label class="field">
+                            <span>Marca</span>
+                            <input x-model="marca" maxlength="100" autocomplete="off" />
+                          </label>
+                          <label class="field">
+                            <span>Medida</span>
+                            <input x-model="medida" maxlength="50" autocomplete="off" />
+                          </label>
+                          <label class="field span-2">
+                            <span>Código de barras</span>
+                            <input x-model="codigoBarras" maxlength="100" autocomplete="off" />
+                          </label>
+                          <label class="field">
+                            <span>Precio de costo</span>
+                            <input x-model="precioCosto" inputmode="decimal" autocomplete="off" placeholder="Opcional" />
+                          </label>
+                          <label class="field">
+                            <span>Precio de oferta</span>
+                            <input x-model="precioOferta" inputmode="decimal" autocomplete="off" placeholder="Opcional" />
+                          </label>
+                          <label class="field span-2">
+                            <span>URL de imagen</span>
+                            <input x-model="imagenUrl" maxlength="500" autocomplete="off" placeholder="https://…" />
+                          </label>
+                          <template x-if="inventarioOn">
+                            <label class="field span-2">
+                              <span>Stock mínimo</span>
+                              <input x-model="stockMinimo" inputmode="decimal" autocomplete="off" placeholder="0" />
+                              <small class="muted">El stock actual se carga con “Ajustar stock” (próximamente).</small>
+                            </label>
+                          </template>
+                          <template x-if="compatOn">
+                            <div class="field span-2">
+                              <span>Compatible con</span>
+                              <div class="checks">
+                                <label class="check"><input type="checkbox" x-model="moto110" /> 110 cc</label>
+                                <label class="check"><input type="checkbox" x-model="moto150" /> 150 cc</label>
+                                <label class="check"><input type="checkbox" x-model="moto200" /> 200 cc</label>
+                              </div>
+                            </div>
+                          </template>
+                        </div>
+                        <p class="error" x-show="hayValidacion" x-text="mensajeValidacion"></p>
+                        <p class="error" x-show="hayErrorModal" x-text="errorModal"></p>
+                        <div class="modal-actions">
+                          <button class="btn-secondary" type="button" x-on:click="cerrarModal">Cancelar</button>
+                          <button class="btn-primary" type="submit" x-bind:disabled="noPuedeGuardar" x-text="modalBoton"></button>
+                        </div>
+                      </form>
+                    </div>
+                  </template>
+
+                  <template x-if="confirmAbierto">
+                    <div class="modal-backdrop" x-on:click.self="cancelarConfirmar">
+                      <div class="modal" role="alertdialog" aria-modal="true" aria-label="Confirmar">
+                        <h2 x-text="confirmTitulo"></h2>
+                        <p x-text="confirmTexto"></p>
+                        <p class="error" x-show="hayErrorConfirmar" x-text="errorConfirmar"></p>
+                        <div class="modal-actions">
+                          <button class="btn-secondary" type="button" x-on:click="cancelarConfirmar">Cancelar</button>
+                          <button class="btn-danger" type="button" x-bind:disabled="guardando" x-on:click="ejecutarCambio" x-text="confirmBoton"></button>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </template>
+
               <template x-if="isPlaceholder">
                 <div>
                   <h1 x-text="title"></h1>

@@ -1,0 +1,126 @@
+.productos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.productos .error,
+.productos .modal .error {
+  color: var(--color-danger);
+  font-size: 0.9rem;
+  margin: 0 0 var(--space-3);
+}
+.productos .page-header p {
+  margin: var(--space-1) 0 0;
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.buscador {
+  flex: 1 1 240px;
+  min-width: 200px;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.productos-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.productos-table th,
+.productos-table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  vertical-align: middle;
+}
+.productos-table th {
+  color: var(--color-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.productos-table th.num,
+.productos-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.productos-table td.acciones {
+  white-space: nowrap;
+  text-align: right;
+}
+.productos-table td.acciones .link-btn {
+  margin-left: var(--space-3);
+}
+.productos-table .oferta {
+  display: block;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+}
+.fila-inactiva td {
+  opacity: 0.55;
+}
+.tag-inactivo {
+  margin-left: var(--space-2);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.nota-tabla {
+  margin-top: var(--space-3);
+}
+
+.modal-wide {
+  width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--space-4);
+}
+.span-2 {
+  grid-column: 1 / -1;
+}
+.field select,
+.field textarea {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+@media (max-width: 600px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

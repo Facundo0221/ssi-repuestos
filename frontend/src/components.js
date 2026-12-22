@@ -68,8 +68,11 @@ export function registerComponents(Alpine) {
     get isCategorias() {
       return this.$store.router.current === 'categorias';
     },
+    get isProductos() {
+      return this.$store.router.current === 'productos';
+    },
     get isPlaceholder() {
-      return !this.isPanel && !this.isCategorias;
+      return !this.isPanel && !this.isCategorias && !this.isProductos;
     },
     get placeholderText() {
       return this.$store.router.current === 'sin-acceso'

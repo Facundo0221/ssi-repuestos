@@ -124,3 +124,18 @@ export function editarSubcategoria(id, nombre) {
 export function eliminarSubcategoria(id) {
   return apiSend('DELETE', `/categorias/subcategorias/${id}`);
 }
+
+// ── Productos (B3.2) ─────────────────────────────────────────────────────────
+// Una sola carga (hasta 1000) con inactivos incluidos: los filtros se aplican en el cliente.
+export function fetchProductos() {
+  return apiGet('/productos/?limit=1000&incluir_inactivos=true');
+}
+
+export function crearProducto(cuerpo) {
+  return apiSend('POST', '/productos/', cuerpo);
+}
+
+// Editar, desactivar ({ activo: false }) y reactivar ({ activo: true }) son el mismo PATCH.
+export function editarProducto(id, cambios) {
+  return apiSend('PATCH', `/productos/${id}`, cambios);
+}
