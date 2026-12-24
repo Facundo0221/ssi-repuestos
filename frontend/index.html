@@ -418,6 +418,130 @@
                 </div>
               </template>
 
+              <template x-if="isVentas">
+                <div class="pos" x-data="pos" x-on:keydown.escape.window="teclaEscape">
+                  <p class="muted" x-show="loading">Cargando…</p>
+                  <p class="pos-error" x-show="hayError" x-text="error"></p>
+                  <button class="pos-secundario" type="button" x-show="hayError" x-on:click="cargar">Reintentar</button>
+                  <p class="pos-aviso" x-show="sinLocal">Sin local asignado. Contactá al administrador.</p>
+                  <p class="pos-aviso" x-show="sinLocales">No hay locales activos. Creá uno antes de vender.</p>
+
+                  <div class="pos-layout" x-show="posListo">
+                    <section class="pos-catalogo" aria-label="Catálogo">
+                      <div class="pos-top">
+                        <input class="buscador" type="search" aria-label="Buscar productos" placeholder="Buscar por nombre, marca o código" autocomplete="off" x-model="q" />
+                        <template x-if="selectorLocal">
+                          <select class="pos-local-select" aria-label="Local" x-on:change="cambioLocal">
+                            <template x-for="o in opcionesLocal" x-bind:key="o.id">
+                              <option x-bind:value="o.id" x-bind:selected="o.selected" x-text="o.nombre"></option>
+                            </template>
+                          </select>
+                        </template>
+                        <span class="pos-local" x-show="hayLocalNombre" x-text="localNombre"></span>
+                      </div>
+
+                      <div class="pos-chips" role="group" aria-label="Subcategorías" x-show="hayChips">
+                        <template x-for="c in chips" x-bind:key="c.id">
+                          <button type="button" class="pos-chip" x-bind:class="c.cls" x-bind:data-id="c.id" x-bind:aria-pressed="c.pressed" x-text="c.nombre" x-on:click="elegirSub"></button>
+                        </template>
+                      </div>
+
+                      <div class="pos-grid">
+                        <template x-for="t in tarjetas" x-bind:key="t.id">
+                          <button type="button" class="pos-card" x-bind:class="t.cls" x-bind:data-id="t.id" x-on:click="tocarProducto">
+                            <span class="pos-card-nombre" x-text="t.nombre"></span>
+                            <small class="pos-card-detalle" x-show="t.hayDetalle" x-text="t.detalle"></small>
+                            <span class="pos-card-precio">
+                              <strong x-text="t.precio"></strong>
+                              <span class="pos-card-unidad" x-text="t.unidad"></span>
+                            </span>
+                            <span class="pos-card-oferta" x-show="t.hayOferta">
+                              <s x-text="t.precioBase"></s>
+                              <em>Oferta</em>
+                            </span>
+                          </button>
+                        </template>
+                      </div>
+                      <p class="muted" x-show="sinResultados">Sin productos para mostrar.</p>
+                      <p class="muted" x-show="hayMas" x-text="masTexto"></p>
+                    </section>
+
+                    <aside class="pos-ticket" x-bind:class="ticketCls" aria-label="Ticket">
+                      <div class="pos-ticket-cab">
+                        <h2>Ticket</h2>
+                        <button type="button" class="link-btn" x-show="puedeVaciar" x-on:click="vaciar">Vaciar</button>
+                        <button type="button" class="pos-cerrar" aria-label="Cerrar ticket" x-on:click="cerrarTicket">✕</button>
+                      </div>
+
+                      <div x-show="enEdicion">
+                        <p class="muted" x-show="carritoVacio">Tocá un producto para agregarlo.</p>
+                        <ul class="pos-lineas">
+                          <template x-for="f in filasTicket" x-bind:key="f.id">
+                            <li class="pos-linea" x-bind:class="f.cls">
+                              <div class="pos-linea-cab">
+                                <strong x-text="f.nombre"></strong>
+                                <button type="button" class="link-btn danger" x-bind:data-id="f.id" x-bind:aria-label="f.labelQuitar" x-on:click="quitar">Quitar</button>
+                              </div>
+                              <div class="pos-linea-cuerpo">
+                                <span class="muted" x-text="f.precio"></span>
+                                <div class="pos-cantidad">
+                                  <button type="button" class="pos-paso" x-show="f.esUnidad" x-bind:data-id="f.id" x-bind:aria-label="f.labelMenos" x-on:click="restar">−</button>
+                                  <input class="pos-cantidad-input" inputmode="decimal" autocomplete="off" x-bind:value="f.cantidad" x-bind:data-id="f.id" x-bind:aria-label="f.labelCantidad" x-on:input="cambioCantidad" />
+                                  <span class="pos-sufijo" x-show="f.hayUnidad" x-text="f.sufijo"></span>
+                                  <button type="button" class="pos-paso" x-show="f.esUnidad" x-bind:data-id="f.id" x-bind:aria-label="f.labelMas" x-on:click="sumar">+</button>
+                                </div>
+                                <strong class="pos-subtotal" x-text="f.subtotal"></strong>
+                              </div>
+                              <small class="pos-linea-error" x-show="f.hayMensaje" x-text="f.mensaje"></small>
+                            </li>
+                          </template>
+                        </ul>
+
+                        <template x-if="mediosOn">
+                          <div class="pos-medios" role="group" aria-label="Medio de pago">
+                            <template x-for="m in medios" x-bind:key="m.valor">
+                              <button type="button" class="pos-medio" x-bind:class="m.cls" x-bind:data-medio="m.valor" x-bind:aria-pressed="m.pressed" x-text="m.label" x-on:click="elegirMedio"></button>
+                            </template>
+                          </div>
+                        </template>
+
+                        <div class="pos-total"><span>Total</span><strong x-text="total"></strong></div>
+                        <p class="pos-error" x-show="hayErrorCobro" x-text="errorCobro"></p>
+                        <p class="pos-aviso" x-show="avisoRed">No se pudo confirmar la venta: puede haberse registrado. Verificá antes de volver a cobrar.</p>
+                        <p class="pos-error" x-show="totalExcedido">El total supera el máximo permitido.</p>
+                        <button type="button" class="pos-cobrar" x-bind:disabled="noPuedeCobrar" x-on:click="cobrar" x-text="botonCobrar"></button>
+                      </div>
+
+                      <template x-if="confirmada">
+                        <div class="pos-recibo" role="status">
+                          <h3>Venta registrada</h3>
+                          <p class="muted"><span x-text="recibo.numero"></span> · <span x-text="recibo.hora"></span></p>
+                          <p class="muted" x-text="recibo.lugar"></p>
+                          <ul class="pos-recibo-items">
+                            <template x-for="i in recibo.items" x-bind:key="i.clave">
+                              <li>
+                                <span x-text="i.nombre"></span>
+                                <small x-text="i.detalle"></small>
+                                <strong x-text="i.subtotal"></strong>
+                              </li>
+                            </template>
+                          </ul>
+                          <div class="pos-total"><span>Total</span><strong x-text="recibo.total"></strong></div>
+                          <p x-show="recibo.hayMedio">Pago: <span x-text="recibo.medio"></span></p>
+                          <button type="button" class="pos-cobrar" x-on:click="nuevaVenta">Nueva venta</button>
+                        </div>
+                      </template>
+                    </aside>
+                  </div>
+
+                  <div class="pos-barra" x-show="barraVisible">
+                    <span x-text="resumenBarra"></span>
+                    <button type="button" class="pos-cobrar" x-on:click="abrirTicket">Ver ticket</button>
+                  </div>
+                  <div class="pos-backdrop" x-show="ticketAbierto" x-on:click="cerrarTicket"></div>
+                </div>
+              </template>
+
               <template x-if="isPlaceholder">
                 <div>
                   <h1 x-text="title"></h1>

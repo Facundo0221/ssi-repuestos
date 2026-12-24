@@ -139,3 +139,13 @@ export function crearProducto(cuerpo) {
 export function editarProducto(id, cambios) {
   return apiSend('PATCH', `/productos/${id}`, cambios);
 }
+
+// ── Ventas / POS (B4.1) ──────────────────────────────────────────────────────
+// Solo productos activos (sin incluir_inactivos); el filtrado se hace en el cliente.
+export function fetchProductosVenta() {
+  return apiGet('/productos/?limit=1000');
+}
+
+export function crearVenta(localId, cuerpo) {
+  return apiSend('POST', `/ventas/local/${localId}`, cuerpo);
+}

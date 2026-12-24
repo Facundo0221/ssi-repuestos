@@ -13,6 +13,7 @@ import { registerComponents } from './components.js';
 import { registerDashboard } from './dashboard.js';
 import { registerCategorias } from './categorias.js';
 import { registerProductos } from './productos.js';
+import { registerPos } from './pos.js';
 import { setUnauthorizedHandler } from './api.js';
 
 registerStores(Alpine);
@@ -20,6 +21,7 @@ registerComponents(Alpine);
 registerDashboard(Alpine);
 registerCategorias(Alpine);
 registerProductos(Alpine);
+registerPos(Alpine);
 
 // Un 401 en cualquier pantalla cierra la sesion y vuelve al login.
 setUnauthorizedHandler(() => {
