@@ -7,7 +7,7 @@ from sqlalchemy import func, text as sql_text
 from typing import Optional, List
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from app.database import get_db
 from app import models, schemas
@@ -17,6 +17,7 @@ from app.core.modules import is_module_enabled
 from app.core.modules import require_module
 
 TZ_AR = ZoneInfo("America/Argentina/Buenos_Aires")
+CENTAVOS = Decimal("0.01")
 
 
 def _ahora_ba() -> datetime:
@@ -139,6 +140,11 @@ def crear_venta(
         raise HTTPException(status_code=404, detail="Local no encontrado")
     if not data.items:
         raise HTTPException(status_code=400, detail="La venta necesita al menos un ítem")
+    if data.medio_pago is not None and not is_module_enabled(db, "medios_pago"):
+        raise HTTPException(
+            status_code=403,
+            detail="Módulo de medios de pago no habilitado para este negocio",
+        )
 
     # Validar productos y precios antes de tocar stock
     items_data = []
@@ -152,26 +158,29 @@ def crear_venta(
         if not prod:
             raise HTTPException(status_code=404, detail=f"Producto ID {item.producto_id} no encontrado")
         precio = prod.precio_oferta if prod.precio_oferta else prod.precio
-        items_data.append((prod, item.cantidad, precio))
+        subtotal = (Decimal(str(item.cantidad)) * precio).quantize(CENTAVOS, rounding=ROUND_HALF_UP)
+        items_data.append((prod, item.cantidad, precio, subtotal))
 
-    total = sum(Decimal(str(c)) * p for _, c, p in items_data)
+    # El total es la suma de los subtotales ya redondeados: el ticket siempre cierra al centavo.
+    total = sum((s for _, _, _, s in items_data), Decimal("0.00"))
 
     venta = models.Venta(
         local_id=local_id,
         usuario_id=current_user.id,
         total=total,
         notas=data.notas,
+        medio_pago=data.medio_pago,
     )
     db.add(venta)
     db.flush()  # obtener venta.id
 
-    for prod, cantidad, precio in items_data:
+    for prod, cantidad, precio, subtotal in items_data:
         db.add(models.VentaItem(
             venta_id=venta.id,
             producto_id=prod.id,
             cantidad=cantidad,
             precio_unitario=precio,
-            subtotal=Decimal(str(cantidad)) * precio,
+            subtotal=subtotal,
         ))
         _descontar_stock_local(db, prod.id, local_id, cantidad)
 
@@ -254,7 +263,7 @@ def obtener_venta(
 @router.get("/cierre-caja", response_model=schemas.CierreCaja)
 def cierre_caja(
     local_id: int   = Query(...),
-    fecha: date     = Query(default_factory=date.today),
+    fecha: date     = Query(default_factory=lambda: _ahora_ba().date()),
     db: Session     = Depends(get_db),
     _: models.Usuario = Depends(require_gerente),
 ):
@@ -285,11 +294,22 @@ def cierre_caja(
         vendedores[uid]["cantidad_ventas"] += 1
         vendedores[uid]["monto_total"]     += v.total
 
+    medios: dict = {}
+    for vta in ventas_ok:
+        clave = vta.medio_pago or "sin_especificar"
+        fila = medios.setdefault(
+            clave, {"medio_pago": clave, "cantidad_ventas": 0, "monto_total": Decimal("0")}
+        )
+        fila["cantidad_ventas"] += 1
+        fila["monto_total"] += vta.total
+    por_medio = sorted(medios.values(), key=lambda m: (-m["monto_total"], m["medio_pago"]))
+
     return schemas.CierreCaja(
         fecha=fecha, local_id=local_id, local_nombre=local.nombre,
         total_ventas=len(ventas_ok), monto_total=Decimal(str(total_monto)),
         ventas_anuladas=cant_anuladas,
         por_vendedor=[schemas.CierreVendedor(**v) for v in vendedores.values()],
+        por_medio_pago=[schemas.CierreMedioPago(**m) for m in por_medio],
     )
 
 

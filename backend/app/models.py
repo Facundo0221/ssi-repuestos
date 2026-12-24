@@ -197,6 +197,7 @@ class Venta(TenantMixin, Base):
     total          = Column(Numeric(10, 2), nullable=False)
     notas          = Column(Text)
     anulada        = Column(Boolean, default=False)
+    medio_pago     = Column(String(20), nullable=True)  # efectivo, transferencia, debito, credito, qr
     anulada_motivo = Column(String(255))
     anulada_en     = Column(DateTime(timezone=True))
     creado_en      = Column(DateTime(timezone=True), server_default=func.now())

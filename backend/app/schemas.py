@@ -301,6 +301,10 @@ class Token(BaseModel):
     usuario: UsuarioOut
 
 # ── VENTAS ────────────────────────────────────────────────────────────────────
+# Medios de pago admitidos. Agregar uno es un cambio de codigo, no una migracion (sin CHECK en la base).
+MEDIOS_PAGO = ("efectivo", "transferencia", "debito", "credito", "qr")
+
+
 class VentaItemCreate(BaseModel):
     producto_id: int
     cantidad: Decimal = Field(gt=0, max_digits=10, decimal_places=3)  # S1-4b
@@ -316,11 +320,24 @@ class VentaItemOut(BaseModel):
 class VentaCreate(BaseModel):
     items: List[VentaItemCreate]
     notas: Optional[str] = None
+    medio_pago: Optional[str] = None
     # sanitize
     @field_validator("notas")
     @classmethod
     def validar_notas(cls, v):
         return limpiar_texto(v)
+
+    @field_validator("medio_pago")
+    @classmethod
+    def validar_medio_pago(cls, v):
+        if v is None:
+            return None
+        v = v.strip().lower()
+        if v == "":
+            return None
+        if v not in MEDIOS_PAGO:
+            raise ValueError("Medio de pago inválido. Opciones: " + ", ".join(MEDIOS_PAGO))
+        return v
 
 
 class VentaAnular(BaseModel):
@@ -337,6 +354,7 @@ class VentaOut(BaseModel):
     usuario_id: Optional[int] = None
     total: Decimal
     notas: Optional[str] = None
+    medio_pago: Optional[str] = None
     anulada: bool = False
     anulada_motivo: Optional[str] = None
     anulada_en: Optional[datetime] = None
@@ -394,6 +412,11 @@ class CierreVendedor(BaseModel):
     cantidad_ventas: int
     monto_total: Decimal
 
+class CierreMedioPago(BaseModel):
+    medio_pago: str  # 'sin_especificar' agrupa las ventas sin medio (anteriores o del POS viejo)
+    cantidad_ventas: int
+    monto_total: Decimal
+
 class CierreCaja(BaseModel):
     fecha: date
     local_id: int
@@ -402,6 +425,7 @@ class CierreCaja(BaseModel):
     monto_total: Decimal
     ventas_anuladas: int
     por_vendedor: List[CierreVendedor]
+    por_medio_pago: List[CierreMedioPago] = []
 
 # ── FINANZAS (lógica movida desde frontend) ───────────────────────────────────
 class VentaMensual(BaseModel):
