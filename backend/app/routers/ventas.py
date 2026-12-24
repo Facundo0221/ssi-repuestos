@@ -2,7 +2,7 @@
 routers/ventas.py — Ventas, cierre de caja, estadísticas y reportes financieros
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import func, text as sql_text
 from typing import Optional, List
 from datetime import date, datetime, timedelta
@@ -234,11 +234,18 @@ def listar_ventas_local(
     q = db.query(models.Venta).filter(models.Venta.local_id == local_id)
     if not incluir_anuladas:
         q = q.filter(models.Venta.anulada == False)
+    # El dia es el de Buenos Aires (antes se comparaba la fecha UTC: de 21 a 24 hs caia en el dia siguiente).
+    dia_ba = func.date(func.timezone("America/Argentina/Buenos_Aires", models.Venta.creado_en))
     if fecha_desde:
-        q = q.filter(func.date(models.Venta.creado_en) >= fecha_desde)
+        q = q.filter(dia_ba >= fecha_desde)
     if fecha_hasta:
-        q = q.filter(func.date(models.Venta.creado_en) <= fecha_hasta)
-    return q.order_by(models.Venta.creado_en.desc()).offset(skip).limit(limit).all()
+        q = q.filter(dia_ba <= fecha_hasta)
+    q = q.options(
+        selectinload(models.Venta.items).joinedload(models.VentaItem.producto),
+        joinedload(models.Venta.usuario),
+        joinedload(models.Venta.local),
+    )
+    return q.order_by(models.Venta.creado_en.desc(), models.Venta.id.desc()).offset(skip).limit(limit).all()
 
 
 # ── DETALLE DE UNA VENTA ──────────────────────────────────────────────────────

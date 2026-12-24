@@ -207,6 +207,15 @@ class Venta(TenantMixin, Base):
     items          = relationship("VentaItem", back_populates="venta",
                                   cascade="all, delete-orphan")
 
+    # Nombres para las respuestas (ticket, historial): evitan que el cliente tenga que resolverlos.
+    @property
+    def local_nombre(self):
+        return self.local.nombre if self.local else None
+
+    @property
+    def vendedor_nombre(self):
+        return (self.usuario.nombre_real or self.usuario.username) if self.usuario else None
+
 
 class VentaItem(TenantMixin, Base):
     __tablename__ = "venta_items"
@@ -223,3 +232,7 @@ class VentaItem(TenantMixin, Base):
 
     venta           = relationship("Venta",    back_populates="items")
     producto        = relationship("Producto", back_populates="venta_items")
+
+    @property
+    def producto_nombre(self):
+        return self.producto.nombre if self.producto else None

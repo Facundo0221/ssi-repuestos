@@ -315,6 +315,7 @@ class VentaItemOut(BaseModel):
     cantidad: Decimal  # S1-4b
     precio_unitario: Decimal
     subtotal: Decimal
+    producto_nombre: Optional[str] = None
     model_config = {"from_attributes": True}
 
 class VentaCreate(BaseModel):
@@ -352,6 +353,8 @@ class VentaOut(BaseModel):
     id: int
     local_id: int
     usuario_id: Optional[int] = None
+    local_nombre: Optional[str] = None
+    vendedor_nombre: Optional[str] = None
     total: Decimal
     notas: Optional[str] = None
     medio_pago: Optional[str] = None
