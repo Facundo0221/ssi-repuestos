@@ -267,7 +267,11 @@ def obtener_venta(
 
 
 # ── CIERRE DE CAJA ────────────────────────────────────────────────────────────
-@router.get("/cierre-caja", response_model=schemas.CierreCaja)
+@router.get(
+    "/cierre-caja",
+    response_model=schemas.CierreCaja,
+    dependencies=[Depends(require_module("cierre_caja"))],
+)
 def cierre_caja(
     local_id: int   = Query(...),
     fecha: date     = Query(default_factory=lambda: _ahora_ba().date()),
