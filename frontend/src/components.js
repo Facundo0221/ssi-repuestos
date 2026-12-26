@@ -77,8 +77,18 @@ export function registerComponents(Alpine) {
     get isHistorial() {
       return this.$store.router.current === 'historial';
     },
+    get isCierre() {
+      return this.$store.router.current === 'cierre-caja';
+    },
     get isPlaceholder() {
-      return !this.isPanel && !this.isCategorias && !this.isProductos && !this.isVentas && !this.isHistorial;
+      return (
+        !this.isPanel &&
+        !this.isCategorias &&
+        !this.isProductos &&
+        !this.isVentas &&
+        !this.isHistorial &&
+        !this.isCierre
+      );
     },
     get placeholderText() {
       return this.$store.router.current === 'sin-acceso'

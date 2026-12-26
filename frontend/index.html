@@ -650,6 +650,103 @@
                 </div>
               </template>
 
+              <template x-if="isCierre">
+                <div class="cierre" x-data="cierre">
+                  <div class="page-header">
+                    <div>
+                      <h1>Cierre de caja</h1>
+                      <p class="muted" x-show="hayDatos" x-text="fechaLarga"></p>
+                    </div>
+                    <button class="btn-secondary" type="button" x-show="hayLocal" x-on:click="actualizar">Actualizar</button>
+                  </div>
+
+                  <p class="error" x-show="sinLocales">No hay locales activos.</p>
+
+                  <div class="filtros" x-show="hayLocal">
+                    <template x-if="selectorLocal">
+                      <select class="local-select" aria-label="Local" x-on:change="cambioLocal">
+                        <template x-for="o in opcionesLocal" x-bind:key="o.id">
+                          <option x-bind:value="o.id" x-bind:selected="o.selected" x-text="o.nombre"></option>
+                        </template>
+                      </select>
+                    </template>
+                    <span class="muted" x-show="hayLocalNombre" x-text="localEtiqueta"></span>
+                    <label class="filtro-fecha"><span>Fecha</span><input type="date" x-model="fecha" x-on:change="filtrar" /></label>
+                  </div>
+
+                  <p class="muted" x-show="sinFecha">Elegí una fecha para ver el cierre.</p>
+                  <p class="muted" x-show="loading">Cargando…</p>
+                  <p class="error" x-show="hayError" x-text="error"></p>
+                  <button class="btn-secondary" type="button" x-show="hayError" x-on:click="reintentar">Reintentar</button>
+
+                  <div class="cierre-datos" x-show="hayDatos">
+                    <div class="cierre-cards">
+                      <div class="cierre-card cierre-card-total">
+                        <span class="cierre-card-label">Total vendido</span>
+                        <strong x-text="totalVendido"></strong>
+                      </div>
+                      <div class="cierre-card">
+                        <span class="cierre-card-label">Ventas</span>
+                        <strong x-text="cantidadVentas"></strong>
+                      </div>
+                      <div class="cierre-card">
+                        <span class="cierre-card-label">Ticket promedio</span>
+                        <strong x-text="ticketPromedio"></strong>
+                      </div>
+                      <div class="cierre-card cierre-card-anuladas">
+                        <span class="cierre-card-label">Anuladas</span>
+                        <strong x-text="cantidadAnuladas"></strong>
+                        <small class="muted">No suman al total</small>
+                      </div>
+                    </div>
+
+                    <p class="muted" x-show="sinVentas">Sin ventas en esta fecha.</p>
+
+                    <div class="card" x-show="verTablas">
+                      <h2 class="cierre-titulo">Por vendedor</h2>
+                      <div class="table-wrap">
+                        <table class="cierre-table" aria-label="Ventas por vendedor">
+                          <thead>
+                            <tr><th>Vendedor</th><th class="num">Ventas</th><th class="num">Total</th></tr>
+                          </thead>
+                          <tbody>
+                            <template x-for="f in filasVendedor" x-bind:key="f.clave">
+                              <tr>
+                                <td x-text="f.nombre"></td>
+                                <td class="num" x-text="f.tickets"></td>
+                                <td class="num" x-text="f.total"></td>
+                              </tr>
+                            </template>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <template x-if="mediosOn">
+                      <div class="card" x-show="verTablas">
+                        <h2 class="cierre-titulo">Por medio de pago</h2>
+                        <div class="table-wrap">
+                          <table class="cierre-table" aria-label="Ventas por medio de pago">
+                            <thead>
+                              <tr><th>Medio</th><th class="num">Ventas</th><th class="num">Total</th></tr>
+                            </thead>
+                            <tbody>
+                              <template x-for="f in filasMedio" x-bind:key="f.clave">
+                                <tr>
+                                  <td x-text="f.nombre"></td>
+                                  <td class="num" x-text="f.tickets"></td>
+                                  <td class="num" x-text="f.total"></td>
+                                </tr>
+                              </template>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </template>
+
               <template x-if="isPlaceholder">
                 <div>
                   <h1 x-text="title"></h1>

@@ -1,0 +1,80 @@
+.cierre {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cierre .page-header p {
+  margin: var(--space-1) 0 0;
+  text-transform: capitalize;
+}
+.cierre .error {
+  color: var(--color-danger);
+  font-size: 0.9rem;
+  margin: 0;
+}
+.cierre-datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cierre-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+}
+.cierre-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.cierre-card strong {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.cierre-card-total {
+  border-color: var(--color-accent);
+}
+.cierre-card-total strong {
+  color: var(--color-accent);
+  font-size: 1.8rem;
+}
+.cierre-card-anuladas {
+  border-color: var(--color-danger);
+}
+.cierre-card-label {
+  color: var(--color-muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.cierre-titulo {
+  margin: 0 0 var(--space-3);
+  font-size: 1rem;
+}
+.cierre-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.cierre-table th,
+.cierre-table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+.cierre-table th {
+  color: var(--color-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+}
+.cierre-table th.num,
+.cierre-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

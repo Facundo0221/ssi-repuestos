@@ -162,3 +162,9 @@ export function fetchVentasLocal(localId, { desde, hasta, anuladas, limit }) {
 export function anularVenta(localId, ventaId, motivo) {
   return apiSend('POST', `/ventas/local/${localId}/${ventaId}/anular`, motivo ? { motivo } : {});
 }
+
+// ── Cierre de caja (B6b) ─────────────────────────────────────────────────────
+export function fetchCierreCaja(localId, fecha) {
+  const p = new URLSearchParams({ local_id: String(localId), fecha });
+  return apiGet(`/ventas/cierre-caja?${p.toString()}`);
+}
