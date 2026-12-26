@@ -30,17 +30,19 @@ git fetch --tags --prune
 git checkout "$TAG"
 
 echo "==> 3/6 Build backend y frontend"
-dc build backend frontend
+dc build backend frontend frontend-new
 
 echo "==> 4/6 Migrate (alembic + seed)"
 dc run --rm migrate
 
 echo "==> 5/6 Levantar (espera a que queden healthy)"
-dc up -d --wait backend frontend
+dc up -d --wait backend frontend frontend-new
 
 echo "==> 6/6 Verificacion de punta a punta (frontend -> /api/ -> backend)"
 dc exec -T frontend wget -q -O /dev/null http://127.0.0.1/health
 dc exec -T frontend wget -q -O /dev/null http://127.0.0.1/api/
+dc exec -T frontend-new wget -q -O /dev/null http://127.0.0.1/health
+dc exec -T frontend-new wget -q -O /dev/null http://127.0.0.1/api/
 dc ps
 
 echo "Deploy OK: $TAG"
