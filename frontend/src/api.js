@@ -149,3 +149,16 @@ export function fetchProductosVenta() {
 export function crearVenta(localId, cuerpo) {
   return apiSend('POST', `/ventas/local/${localId}`, cuerpo);
 }
+
+// ── Historial de ventas (B5b) ────────────────────────────────────────────────
+export function fetchVentasLocal(localId, { desde, hasta, anuladas, limit }) {
+  const p = new URLSearchParams({ skip: '0', limit: String(limit) });
+  if (desde) p.set('fecha_desde', desde);
+  if (hasta) p.set('fecha_hasta', hasta);
+  if (anuladas) p.set('incluir_anuladas', 'true');
+  return apiGet(`/ventas/local/${localId}?${p.toString()}`);
+}
+
+export function anularVenta(localId, ventaId, motivo) {
+  return apiSend('POST', `/ventas/local/${localId}/${ventaId}/anular`, motivo ? { motivo } : {});
+}

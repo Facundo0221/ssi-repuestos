@@ -542,6 +542,114 @@
                 </div>
               </template>
 
+              <template x-if="isHistorial">
+                <div class="historial" x-data="historial" x-on:keydown.escape.window="cerrarModal">
+                  <div class="page-header">
+                    <div>
+                      <h1>Historial de ventas</h1>
+                      <p class="muted" x-text="resumen"></p>
+                    </div>
+                  </div>
+
+                  <p class="error" x-show="sinLocal">Sin local asignado. Contactá al administrador.</p>
+                  <p class="error" x-show="sinLocales">No hay locales activos.</p>
+
+                  <div class="filtros" x-show="hayLocal">
+                    <template x-if="selectorLocal">
+                      <select class="local-select" aria-label="Local" x-on:change="cambioLocal">
+                        <template x-for="o in opcionesLocal" x-bind:key="o.id">
+                          <option x-bind:value="o.id" x-bind:selected="o.selected" x-text="o.nombre"></option>
+                        </template>
+                      </select>
+                    </template>
+                    <span class="muted" x-show="hayLocalNombre" x-text="localEtiqueta"></span>
+                    <label class="filtro-fecha"><span>Desde</span><input type="date" x-model="desde" x-on:change="filtrar" /></label>
+                    <label class="filtro-fecha"><span>Hasta</span><input type="date" x-model="hasta" x-on:change="filtrar" /></label>
+                    <label class="check"><input type="checkbox" x-model="verAnuladas" x-on:change="filtrar" /> Ver anuladas</label>
+                  </div>
+
+                  <p class="ok" role="status" x-show="hayExito" x-text="exito"></p>
+                  <p class="muted" x-show="loading">Cargando…</p>
+                  <p class="error" x-show="hayError" x-text="error"></p>
+                  <button class="btn-secondary" type="button" x-show="hayError" x-on:click="reintentar">Reintentar</button>
+
+                  <div class="card" x-show="verTabla">
+                    <div class="table-wrap">
+                      <table class="historial-table">
+                        <thead>
+                          <tr>
+                            <th>Venta</th>
+                            <th>Fecha</th>
+                            <th>Vendedor</th>
+                            <template x-if="mediosOn"><th>Medio de pago</th></template>
+                            <th class="num">Total</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <template x-for="f in filas" x-bind:key="f.id">
+                          <tbody>
+                            <tr class="fila" x-bind:class="f.cls">
+                              <td>
+                                <button class="toggle-detalle" type="button" x-bind:data-id="f.id" x-bind:aria-expanded="f.abierta" x-bind:aria-label="f.labelToggle" x-on:click="alternar">
+                                  <span x-text="f.chevron"></span> <span x-text="f.numero"></span>
+                                </button>
+                                <span class="tag-anulada" x-show="f.anulada">Anulada</span>
+                              </td>
+                              <td x-text="f.fecha"></td>
+                              <td x-text="f.vendedor"></td>
+                              <template x-if="mediosOn"><td x-text="f.medio"></td></template>
+                              <td class="num" x-text="f.total"></td>
+                              <td class="acciones">
+                                <button class="link-btn danger" type="button" x-show="f.puedeAnular" x-bind:data-id="f.id" x-bind:aria-label="f.labelAnular" x-on:click="pedirAnular">Anular</button>
+                              </td>
+                            </tr>
+                            <tr class="fila-detalle" x-show="f.abierta">
+                              <td colspan="6">
+                                <p class="detalle-anulacion" x-show="f.anulada" x-text="f.anulacion"></p>
+                                <table class="detalle-items">
+                                  <tbody>
+                                    <template x-for="i in f.items" x-bind:key="i.clave">
+                                      <tr>
+                                        <td x-text="i.nombre"></td>
+                                        <td class="num" x-text="i.cantidad"></td>
+                                        <td class="num" x-text="i.precio"></td>
+                                        <td class="num" x-text="i.subtotal"></td>
+                                      </tr>
+                                    </template>
+                                  </tbody>
+                                </table>
+                                <p class="muted" x-show="f.hayNotas" x-text="f.notas"></p>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </template>
+                      </table>
+                    </div>
+                    <p class="muted nota-tabla" x-show="vacio" x-text="vacioTexto"></p>
+                    <p class="aviso-tope" x-show="topeAlcanzado" x-text="topeTexto"></p>
+                  </div>
+
+                  <template x-if="anularAbierto">
+                    <div class="modal-backdrop" x-on:click.self="cerrarModal">
+                      <form class="modal" role="alertdialog" aria-modal="true" aria-label="Anular venta" x-on:submit.prevent="confirmarAnular">
+                        <h2 x-text="anularTitulo"></h2>
+                        <p class="muted">La venta queda registrada como anulada y deja de sumar en el cierre de caja.</p>
+                        <template x-if="inventarioOn"><p class="muted">El stock de los productos se repone.</p></template>
+                        <label class="field">
+                          <span>Motivo (opcional)</span>
+                          <textarea x-model="motivo" rows="2" maxlength="200"></textarea>
+                        </label>
+                        <p class="error" x-show="hayErrorAnular" x-text="errorAnular"></p>
+                        <div class="modal-actions">
+                          <button class="btn-secondary" type="button" x-on:click="cerrarModal">Cancelar</button>
+                          <button class="btn-danger" type="submit" x-bind:disabled="guardando" x-text="anularBoton"></button>
+                        </div>
+                      </form>
+                    </div>
+                  </template>
+                </div>
+              </template>
+
               <template x-if="isPlaceholder">
                 <div>
                   <h1 x-text="title"></h1>

@@ -7,7 +7,12 @@ export const ROUTES = {
   panel: { title: 'Panel', group: 'Operación', roles: ['root', 'gerente'] },
   ventas: { title: 'Ventas', group: 'Operación', modules: ['ventas'] },
   historial: { title: 'Historial', group: 'Operación', modules: ['ventas'] },
-  'cierre-caja': { title: 'Cierre de caja', group: 'Operación', modules: ['ventas', 'cierre_caja'] },
+  'cierre-caja': {
+    title: 'Cierre de caja',
+    group: 'Operación',
+    modules: ['ventas', 'cierre_caja'],
+    roles: ['root', 'gerente'],
+  },
   productos: { title: 'Productos', group: 'Catálogo', modules: ['catalogo'], roles: ['root', 'gerente'] },
   categorias: { title: 'Categorías', group: 'Catálogo', modules: ['catalogo'], roles: ['root', 'gerente'] },
   reportes: { title: 'Reportes', group: 'Gestión', modules: ['ventas', 'reportes'], roles: ['root', 'gerente'] },

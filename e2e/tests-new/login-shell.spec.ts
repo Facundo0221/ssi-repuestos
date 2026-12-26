@@ -124,10 +124,10 @@ test.describe('B1: login y shell', () => {
     await page.goto('/');
 
     await expect(page).toHaveURL(/#\/ventas/);
-    for (const t of ['Ventas', 'Historial', 'Cierre de caja']) {
+    for (const t of ['Ventas', 'Historial']) {
       await expect(link(page, t)).toHaveCount(1);
     }
-    for (const t of ['Productos', 'Reportes', 'Locales', 'Usuarios']) {
+    for (const t of ['Productos', 'Reportes', 'Locales', 'Usuarios', 'Cierre de caja']) {
       await expect(link(page, t)).toHaveCount(0);
     }
   });
