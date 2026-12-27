@@ -235,6 +235,17 @@ class LocalOut(BaseModel):
     model_config = {"from_attributes": True}
 
 # ── USUARIOS ──────────────────────────────────────────────────────────────────
+MIN_PASSWORD = 8
+
+
+def validar_password_nueva(v: str) -> str:
+    if len(v) < MIN_PASSWORD:
+        raise ValueError(f"la contraseña debe tener al menos {MIN_PASSWORD} caracteres")
+    if len(v.encode("utf-8")) > 72:  # límite de bcrypt
+        raise ValueError("la contraseña no puede superar los 72 bytes")
+    return v
+
+
 class UsuarioCreate(BaseModel):
     username: str
     password: str
@@ -255,6 +266,11 @@ class UsuarioCreate(BaseModel):
     def validar_textos(cls, v):
         return limpiar_texto(v)
 
+    @field_validator("password")
+    @classmethod
+    def validar_password(cls, v):
+        return validar_password_nueva(v)
+
     @field_validator("username")
     @classmethod
     def validar_username(cls, v):
@@ -269,6 +285,12 @@ class UsuarioUpdate(BaseModel):
     local_id: Optional[int] = None
     activo: Optional[bool] = None
     password: Optional[str] = None
+
+    @field_validator("password")
+    @classmethod
+    def validar_password(cls, v):
+        return v if v is None else validar_password_nueva(v)
+
     #sanitize
     @field_validator("rol")
     @classmethod
@@ -283,6 +305,16 @@ class UsuarioUpdate(BaseModel):
     @classmethod
     def validar_nombre(cls, v):
         return limpiar_texto(v)
+
+class ChangePasswordRequest(BaseModel):
+    password_actual: str
+    password_nueva: str
+
+    @field_validator("password_nueva")
+    @classmethod
+    def validar_nueva(cls, v):
+        return validar_password_nueva(v)
+
 
 class UsuarioOut(BaseModel):
     id: int

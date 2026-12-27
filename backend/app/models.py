@@ -42,6 +42,10 @@ class Usuario(TenantMixin, Base):
     local_id       = Column(Integer, ForeignKey("locales.id", ondelete="SET NULL"), nullable=True)
     activo         = Column(Boolean, default=True)
     creado_en      = Column(DateTime(timezone=True), server_default=func.now())
+    # password_version invalida los tokens emitidos antes del último cambio de
+    # clave: el JWT lleva el claim `pv` y get_current_user exige que coincida.
+    password_version    = Column(Integer, nullable=False, default=0, server_default="0")
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)  # solo auditoría
     __table_args__ = (
         CheckConstraint("rol IN ('root', 'gerente', 'vendedor')", name="usuarios_rol_check"),
         UniqueConstraint("tenant_id", "username", name="uq_usuarios_tenant_username"),

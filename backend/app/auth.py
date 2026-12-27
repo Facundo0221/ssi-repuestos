@@ -92,6 +92,14 @@ def get_current_user(
     ).first()
     if not user:
         raise exc
+    # Versión de clave: un token sin `pv` (emitido antes de este cambio) vale 0.
+    # Tras un cambio de clave la columna sube y los tokens anteriores caen.
+    try:
+        pv = int(payload.get("pv", 0))
+    except (TypeError, ValueError):
+        raise exc
+    if pv != (user.password_version or 0):
+        raise exc
     return user
 
 

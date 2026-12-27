@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -22,6 +24,16 @@ def _credenciales_invalidas() -> HTTPException:
         detail="Negocio, usuario o contraseña incorrectos",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def _token_de(user: models.Usuario) -> str:
+    return create_access_token({
+        "sub": user.username,
+        "tid": str(user.tenant_id),
+        "rol": user.rol,
+        "local_id": user.local_id,
+        "pv": user.password_version or 0,
+    })
 
 
 @router.post("/login", response_model=schemas.Token)
@@ -63,15 +75,31 @@ def login(
             detail="Negocio suspendido. Contactá a tu proveedor.",
         )
 
-    token = create_access_token({
-        "sub": user.username,
-        "tid": str(tenant.id),
-        "rol": user.rol,
-        "local_id": user.local_id,
-    })
-    return {"access_token": token, "token_type": "bearer", "usuario": user}
+    return {"access_token": _token_de(user), "token_type": "bearer", "usuario": user}
 
 
 @router.get("/me", response_model=schemas.UsuarioOut)
 def me(current_user: models.Usuario = Depends(get_current_user)):
     return current_user
+
+
+@router.post("/change-password", response_model=schemas.Token)
+def change_password(
+    data: schemas.ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # 400 (no 401): el frontend cierra sesión ante cualquier 401.
+    if not verify_password(data.password_actual, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="La contraseña actual es incorrecta")
+    if data.password_nueva == data.password_actual:
+        raise HTTPException(status_code=400, detail="La contraseña nueva debe ser distinta de la actual")
+
+    current_user.password_hash = hash_password(data.password_nueva)
+    current_user.password_version = (current_user.password_version or 0) + 1
+    current_user.password_changed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(current_user)
+    # Token nuevo con el `pv` nuevo: quien cambia su clave conserva la sesión,
+    # todas las demás (tokens con el `pv` viejo) caen.
+    return {"access_token": _token_de(current_user), "token_type": "bearer", "usuario": current_user}

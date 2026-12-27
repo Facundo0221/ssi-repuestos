@@ -1,9 +1,11 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app import models, schemas
-from app.auth import hash_password, require_root
+from app.auth import hash_password, verify_password, require_root
 from app.core.modules import require_module
 
 from app.core.validators import validar_local
@@ -72,7 +74,8 @@ def actualizar_usuario(
 
     # Si te modificas a ti mismo, ciertos campos quedan prohibidos
     if user.id == actual.id:
-        for campo in ("rol", "activo", "local_id"):
+        # La clave propia se cambia en /auth/change-password (devuelve token nuevo).
+        for campo in ("rol", "activo", "local_id", "password"):
             if campo in update_data:
                 raise HTTPException(403, f"No puedes modificar '{campo}' de tu propia cuenta")
 
@@ -81,7 +84,13 @@ def actualizar_usuario(
         validar_local(db, update_data["local_id"])
 
     if "password" in update_data:
-        user.password_hash = hash_password(update_data.pop("password"))
+        nueva = update_data.pop("password")
+        # Solo es un cambio si la clave es distinta: reenviar la misma (o null)
+        # no debe cerrarle la sesión al usuario.
+        if nueva is not None and not verify_password(nueva, user.password_hash):
+            user.password_hash = hash_password(nueva)
+            user.password_version = (user.password_version or 0) + 1
+            user.password_changed_at = datetime.now(timezone.utc)
     for campo, valor in update_data.items():
         setattr(user, campo, valor)
 
