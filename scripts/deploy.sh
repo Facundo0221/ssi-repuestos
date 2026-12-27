@@ -23,7 +23,14 @@ fallo() {
 trap fallo ERR
 
 echo "==> 1/6 Backup"
-"$REPO_DIR/scripts/backup.sh"
+# Primer deploy: sin contenedor ni volumen de la base no hay nada que respaldar.
+# En cualquier otro caso el backup es obligatorio: si falla (por ejemplo, base caida), el deploy se corta.
+DB_VOLUME="${DB_VOLUME:-ssi-prod_db_data}"
+if [ -z "$(dc ps -a -q db)" ] && [ -z "$(docker volume ls -q --filter "name=^${DB_VOLUME}\$")" ]; then
+  echo "AVISO: primer deploy (no hay contenedor ni volumen de la base): se omite el backup." >&2
+else
+  "$REPO_DIR/scripts/backup.sh"
+fi
 
 echo "==> 2/6 Checkout $TAG"
 git fetch --tags --prune
