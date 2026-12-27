@@ -94,6 +94,8 @@ export function registerPos(Alpine) {
 
     q: '',
     filtroSub: '',
+    filtroCil: '', // '' | '110' | '150' | '200' (solo con el modulo compatibilidades)
+    seqProductos: 0, // descarta respuestas viejas al recargar el catalogo
     localSel: '',
 
     lineas: [], // { id, nombre, unidad, precioC, cantidadTxt }
@@ -113,7 +115,11 @@ export function registerPos(Alpine) {
       this.error = '';
       try {
         if (this.sinLocal) return;
-        const [productos, cats] = await Promise.all([fetchProductosVenta(), fetchCategorias()]);
+        await this.cargarLocales(); // antes del catalogo: el stock depende del local elegido
+        const [productos, cats] = await Promise.all([
+          fetchProductosVenta(this.catalogoLocalId),
+          fetchCategorias(),
+        ]);
         const subs = await Promise.all(cats.map((c) => fetchSubcategorias(c.id)));
         const mapa = {};
         subs.forEach((lista) => {
@@ -123,7 +129,6 @@ export function registerPos(Alpine) {
         });
         this.subMap = mapa;
         this.productos = productos;
-        await this.cargarLocales();
       } catch (e) {
         this.error = e.message || 'No se pudo cargar el punto de venta';
       } finally {
@@ -146,6 +151,16 @@ export function registerPos(Alpine) {
     // ── contexto: modulos, rol y local ──
     get mediosOn() {
       return this.$store.session.modules.medios_pago === true;
+    },
+    get inventarioOn() {
+      return this.$store.session.modules.inventario === true;
+    },
+    get compatOn() {
+      return this.$store.session.modules.compatibilidades === true;
+    },
+    // Sin inventario NO se pide local_id: el servidor inyectaria stock 0 en todos los productos.
+    get catalogoLocalId() {
+      return this.inventarioOn ? this.localId : null;
     },
     get esVendedor() {
       return this.$store.session.usuario.rol === 'vendedor';
@@ -191,6 +206,19 @@ export function registerPos(Alpine) {
     },
     cambioLocal(ev) {
       this.localSel = ev.currentTarget.value;
+      if (this.inventarioOn) this.recargarProductos();
+    },
+    // Recarga solo el catalogo (sin tocar `loading`, que ocultaria el POS y el recibo).
+    // Si falla se conserva el catalogo anterior.
+    async recargarProductos() {
+      const n = this.seqProductos + 1;
+      this.seqProductos = n;
+      try {
+        const lista = await fetchProductosVenta(this.catalogoLocalId);
+        if (n === this.seqProductos) this.productos = lista;
+      } catch {
+        /* sin cambios */
+      }
     },
 
     // ── catalogo ──
@@ -212,12 +240,71 @@ export function registerPos(Alpine) {
       const id = ev.currentTarget.dataset.id;
       this.filtroSub = id === 'todas' ? '' : id;
     },
+    get chipsCil() {
+      return [
+        { id: 'todas', nombre: 'Todas' },
+        { id: '110', nombre: '110 cc' },
+        { id: '150', nombre: '150 cc' },
+        { id: '200', nombre: '200 cc' },
+      ].map((c) => {
+        const activo = c.id === 'todas' ? this.filtroCil === '' : c.id === this.filtroCil;
+        return { ...c, cls: activo ? 'activo' : '', pressed: activo ? 'true' : 'false' };
+      });
+    },
+    elegirCil(ev) {
+      const id = ev.currentTarget.dataset.cil;
+      this.filtroCil = id === 'todas' ? '' : id;
+    },
+
+    // ── stock por local (solo con el modulo inventario) ──
+    // stock_local llega como string ("12.000"): siempre por Number(). null = sin control de stock.
+    stockDe(p) {
+      if (!this.inventarioOn) return null;
+      if (p.stock_local === null || p.stock_local === undefined) return null;
+      const n = Number(p.stock_local);
+      return Number.isFinite(n) ? n : null;
+    },
+    sinStock(p) {
+      const s = this.stockDe(p);
+      return s !== null && s <= 0;
+    },
+    hayStock(p) {
+      return this.stockDe(p) !== null;
+    },
+    stockTexto(p) {
+      const s = this.stockDe(p);
+      if (s === null) return '';
+      const suf = sufijoUnidad(p.unidad);
+      return `Stock: ${cantidadVista(Math.round(Math.max(s, 0) * 1000), p.unidad)}${suf ? ' ' + suf : ''}`;
+    },
+    // Milesimas disponibles de un producto del carrito; null si no hay control de stock.
+    disponibleMilesimas(id) {
+      const p = this.productos.find((x) => x.id === id);
+      if (!p) return null;
+      const s = this.stockDe(p);
+      return s === null ? null : Math.round(Math.max(s, 0) * 1000);
+    },
+    mensajeStock(disp, unidad) {
+      if (disp <= 0) return 'Sin stock en este local.';
+      const suf = sufijoUnidad(unidad);
+      const plural = disp === 1000 ? '' : 's';
+      return `Solo ${cantidadVista(disp, unidad)}${suf ? ' ' + suf : ''} disponible${plural}.`;
+    },
+    get localSinStock() {
+      return (
+        this.inventarioOn &&
+        this.posListo &&
+        this.productos.length > 0 &&
+        this.productos.every((p) => this.sinStock(p))
+      );
+    },
     get filtradas() {
       const q = normaliza(this.q.trim());
       const sub = this.filtroSub === '' ? null : Number(this.filtroSub);
       return this.productos
         .filter((p) => {
           if (sub !== null && p.subcategoria_id !== sub) return false;
+          if (this.compatOn && this.filtroCil !== '' && p[`moto_${this.filtroCil}`] !== true) return false;
           if (q === '') return true;
           return normaliza([p.nombre, p.marca, p.codigo_barras].join(' ')).includes(q);
         })
@@ -239,6 +326,9 @@ export function registerPos(Alpine) {
           hayOferta: efectivoC < baseC,
           unidad: etiquetaPrecio(p.unidad),
           cls: enCarrito.has(p.id) ? 'en-carrito' : '',
+          sinStock: this.sinStock(p),
+          hayStock: this.hayStock(p),
+          stockTexto: this.stockTexto(p),
         };
       });
     },
@@ -332,7 +422,9 @@ export function registerPos(Alpine) {
       return this.lineas.map((l) => {
         const m = aMilesimas(l.cantidadTxt);
         const esUnidad = l.unidad === 'unidad';
-        const ok = Number.isFinite(m) && m > 0 && (!esUnidad || m % 1000 === 0);
+        const disp = this.disponibleMilesimas(l.id);
+        const excede = disp !== null && Number.isFinite(m) && m > disp;
+        const ok = Number.isFinite(m) && m > 0 && (!esUnidad || m % 1000 === 0) && !excede;
         const sub = ok ? subtotalCentavos(m, l.precioC) : 0;
         return {
           id: l.id,
@@ -347,9 +439,11 @@ export function registerPos(Alpine) {
           sufijo: sufijoUnidad(l.unidad),
           hayUnidad: !esUnidad,
           hayMensaje: !ok && l.cantidadTxt.trim() !== '',
-          mensaje: esUnidad
-            ? 'Ingresá un número entero mayor a 0.'
-            : 'Ingresá una cantidad mayor a 0, hasta 3 decimales.',
+          mensaje: excede
+            ? this.mensajeStock(disp, l.unidad)
+            : esUnidad
+              ? 'Ingresá un número entero mayor a 0.'
+              : 'Ingresá una cantidad mayor a 0, hasta 3 decimales.',
           labelCantidad: `Cantidad de ${l.nombre}`,
           labelQuitar: `Quitar ${l.nombre}`,
           labelMenos: `Menos ${l.nombre}`,
@@ -454,10 +548,16 @@ export function registerPos(Alpine) {
         this.medio = 'efectivo';
         this.fase = 'confirmada';
         this.ticketAbierto = true;
+        if (this.inventarioOn) this.recargarProductos();
       } catch (e) {
         this.fase = 'editando';
-        if (esErrorDeRed(e)) this.avisoRed = true;
-        else this.errorCobro = e.message || 'No se pudo registrar la venta';
+        if (esErrorDeRed(e)) {
+          this.avisoRed = true;
+        } else {
+          this.errorCobro = e.message || 'No se pudo registrar la venta';
+          // El stock pudo cambiar (otra caja, otro usuario): se refresca y el carrito queda como esta.
+          if (this.inventarioOn) this.recargarProductos();
+        }
       }
     },
     armarRecibo(venta, snapshot) {

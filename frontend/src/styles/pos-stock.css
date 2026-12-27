@@ -1,0 +1,10 @@
+/* B4.2: stock por local en las tarjetas del POS */
+.pos-card-stock {
+  opacity: 0.7;
+  font-size: 0.8rem;
+}
+
+.pos-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

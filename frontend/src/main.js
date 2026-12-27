@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import './styles/main.css';
 import './styles/password.css';
+import './styles/pos-stock.css';
 import { registerStores } from './stores.js';
 import { registerComponents } from './components.js';
 import { registerDashboard } from './dashboard.js';

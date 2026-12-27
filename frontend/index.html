@@ -489,11 +489,22 @@
                         </template>
                       </div>
 
+                      <template x-if="compatOn">
+                        <div class="pos-chips" role="group" aria-label="Cilindrada">
+                          <template x-for="c in chipsCil" x-bind:key="c.id">
+                            <button type="button" class="pos-chip" x-bind:class="c.cls" x-bind:data-cil="c.id" x-bind:aria-pressed="c.pressed" x-text="c.nombre" x-on:click="elegirCil"></button>
+                          </template>
+                        </div>
+                      </template>
+
                       <div class="pos-grid">
                         <template x-for="t in tarjetas" x-bind:key="t.id">
-                          <button type="button" class="pos-card" x-bind:class="t.cls" x-bind:data-id="t.id" x-on:click="tocarProducto">
+                          <button type="button" class="pos-card" x-bind:class="t.cls" x-bind:data-id="t.id" x-bind:disabled="t.sinStock" x-on:click="tocarProducto">
                             <span class="pos-card-nombre" x-text="t.nombre"></span>
                             <small class="pos-card-detalle" x-show="t.hayDetalle" x-text="t.detalle"></small>
+                            <template x-if="t.hayStock">
+                              <small class="pos-card-stock" x-text="t.stockTexto"></small>
+                            </template>
                             <span class="pos-card-precio">
                               <strong x-text="t.precio"></strong>
                               <span class="pos-card-unidad" x-text="t.unidad"></span>
@@ -506,6 +517,9 @@
                         </template>
                       </div>
                       <p class="muted" x-show="sinResultados">Sin productos para mostrar.</p>
+                      <template x-if="localSinStock">
+                        <p class="muted">Sin productos con stock en este local.</p>
+                      </template>
                       <p class="muted" x-show="hayMas" x-text="masTexto"></p>
                     </section>
 
