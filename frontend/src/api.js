@@ -168,3 +168,12 @@ export function fetchCierreCaja(localId, fecha) {
   const p = new URLSearchParams({ local_id: String(localId), fecha });
   return apiGet(`/ventas/cierre-caja?${p.toString()}`);
 }
+
+// Cambio de contraseña propio. Devuelve { access_token, usuario }: el token viejo deja de valer.
+// Un 400 (actual incorrecta) no cierra la sesion; solo un 401 lo hace.
+export function cambiarPassword(passwordActual, passwordNueva) {
+  return apiSend('POST', '/auth/change-password', {
+    password_actual: passwordActual,
+    password_nueva: passwordNueva,
+  });
+}

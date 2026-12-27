@@ -114,6 +114,9 @@ export function registerComponents(Alpine) {
     toggleTheme() {
       this.$store.ui.toggle();
     },
+    abrirPassword() {
+      this.$store.ui.passwordAbierto = true;
+    },
     logout() {
       this.$store.session.logout();
       this.$store.router.guard();

@@ -12,6 +12,7 @@ export function registerStores(Alpine) {
 
   Alpine.store('ui', {
     dark: oscuro,
+    passwordAbierto: false, // modal de cambio de contraseña
     toggle() {
       this.dark = !this.dark;
       setItem('theme', this.dark ? 'dark' : 'light');
@@ -56,6 +57,13 @@ export function registerStores(Alpine) {
         throw e;
       }
     },
+    // Guarda el token nuevo tras un cambio de clave. Devuelve false si el
+    // navegador no pudo persistirlo (storage lleno o bloqueado).
+    replaceToken(token) {
+      this.token = token;
+      setItem('token', token);
+      return getItem('token') === token;
+    },
     clear() {
       this.token = null;
       this.loaded = false;
@@ -63,6 +71,7 @@ export function registerStores(Alpine) {
       this.usuario = { ...SIN_USUARIO };
       this.modules = {};
       removeItem('token');
+      Alpine.store('ui').passwordAbierto = false; // un 401 no deja el modal abierto para el próximo login
     },
     logout() {
       this.clear();

@@ -8,6 +8,7 @@ import '@fontsource/barlow-condensed/900.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import './styles/main.css';
+import './styles/password.css';
 import { registerStores } from './stores.js';
 import { registerComponents } from './components.js';
 import { registerDashboard } from './dashboard.js';
@@ -16,6 +17,7 @@ import { registerProductos } from './productos.js';
 import { registerPos } from './pos.js';
 import { registerHistorial } from './historial.js';
 import { registerCierre } from './cierre.js';
+import { registerPassword } from './password.js';
 import { setUnauthorizedHandler } from './api.js';
 
 registerStores(Alpine);
@@ -26,6 +28,7 @@ registerProductos(Alpine);
 registerPos(Alpine);
 registerHistorial(Alpine);
 registerCierre(Alpine);
+registerPassword(Alpine);
 
 // Un 401 en cualquier pantalla cierra la sesion y vuelve al login.
 setUnauthorizedHandler(() => {

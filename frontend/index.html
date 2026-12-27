@@ -56,9 +56,52 @@
               <div class="breadcrumbs" x-text="breadcrumb"></div>
               <div class="topbar-actions">
                 <button class="theme-toggle" type="button" x-on:click="toggleTheme" x-text="themeLabel"></button>
+                <button class="password-btn" type="button" x-on:click="abrirPassword">Contraseña</button>
                 <button class="logout" type="button" x-on:click="logout">Salir</button>
               </div>
             </header>
+
+            <div x-data="passwordModal" x-on:keydown.escape.window="cerrar">
+              <template x-if="abierto">
+                <div class="modal-backdrop" x-on:click.self="cerrar">
+                  <form class="modal" role="dialog" aria-modal="true" aria-label="Cambiar contraseña" x-on:submit.prevent="guardar">
+                    <h2>Cambiar contraseña</h2>
+                    <template x-if="pendiente">
+                      <div class="modal-body">
+                        <label class="field">
+                          <span>Contraseña actual</span>
+                          <input type="password" x-ref="campoActual" x-model="actual" autocomplete="current-password" />
+                        </label>
+                        <label class="field">
+                          <span>Contraseña nueva</span>
+                          <input type="password" x-model="nueva" autocomplete="new-password" />
+                        </label>
+                        <label class="field">
+                          <span>Confirmar contraseña</span>
+                          <input type="password" x-model="confirmar" autocomplete="new-password" />
+                        </label>
+                        <p class="muted">Mínimo 8 caracteres.</p>
+                        <template x-if="hayError">
+                          <p class="error" x-text="error"></p>
+                        </template>
+                        <div class="modal-actions">
+                          <button class="btn-secondary" type="button" x-on:click="cerrar">Cancelar</button>
+                          <button class="btn-primary" type="submit" x-bind:disabled="noPuedeGuardar" x-text="textoBoton"></button>
+                        </div>
+                      </div>
+                    </template>
+                    <template x-if="hecho">
+                      <div class="modal-body">
+                        <p>Contraseña actualizada. Se cerraron las demás sesiones abiertas con la contraseña anterior.</p>
+                        <div class="modal-actions">
+                          <button class="btn-primary" type="button" x-on:click="cerrar">Listo</button>
+                        </div>
+                      </div>
+                    </template>
+                  </form>
+                </div>
+              </template>
+            </div>
 
             <main class="content">
               <template x-if="isPanel">
