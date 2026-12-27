@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Deploy de produccion desde el clon separado, por tag. Nunca desde el arbol de desarrollo.
 # Uso: ./scripts/deploy.sh <tag>      (ej: ./scripts/deploy.sh v2026.12.20-prod)
-# Pasos: backup -> checkout del tag -> build -> migrate -> up --wait -> verificacion de punta a punta.
+# Pasos: backup -> checkout del tag -> build (todos los servicios) -> migrate -> verificar head -> up --wait -> verificacion de punta a punta.
+# OJO: bash corre la version del script que ya estaba en disco al empezar. Para que rija un deploy.sh nuevo,
+# hacer antes `git fetch --tags && git checkout <tag>` y recien despues correr este script.
 set -Eeuo pipefail
 
 REPO_DIR="${REPO_DIR:-/opt/ssi-prod}"
@@ -36,11 +38,23 @@ echo "==> 2/6 Checkout $TAG"
 git fetch --tags --prune
 git checkout "$TAG"
 
-echo "==> 3/6 Build backend y frontend"
-dc build backend frontend frontend-new
+echo "==> 3/6 Build (todos los servicios con build:, incluido migrate)"
+# Sin lista explicita: una lista que olvido `migrate` dejo la base sin migrar con el codigo nuevo corriendo.
+dc build
 
 echo "==> 4/6 Migrate (alembic + seed)"
 dc run --rm migrate
+
+echo "==> 4b/6 Verificar que la base quedo en el head del codigo del backend"
+# `alembic upgrade head` devuelve 0 aunque no haga nada (p. ej. con una imagen de migrate vieja).
+# Se compara la version real de la base con el head de la imagen del BACKEND, antes de levantarlo.
+HEAD_CODIGO=$(dc run --rm -T --no-deps backend alembic heads 2>/dev/null | awk '/\(head\)/ {print $1}' || true)
+HEAD_DB=$(dc exec -T db psql -U postgres -d motorespuesto -tAc "SELECT version_num FROM alembic_version" | tr -d '[:space:]' || true)
+if [ -z "$HEAD_CODIGO" ] || [ "$HEAD_CODIGO" != "$HEAD_DB" ]; then
+  echo "ERROR: la base esta en '${HEAD_DB:-?}' y el codigo espera '${HEAD_CODIGO:-?}'. No se levanta el backend nuevo." >&2
+  exit 1
+fi
+echo "OK: base en head ($HEAD_DB)"
 
 echo "==> 5/6 Levantar (espera a que queden healthy)"
 dc up -d --wait backend frontend frontend-new
