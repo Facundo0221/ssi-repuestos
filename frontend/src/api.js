@@ -179,3 +179,9 @@ export function cambiarPassword(passwordActual, passwordNueva) {
     password_nueva: passwordNueva,
   });
 }
+
+// Ajuste manual de stock de un producto en un local (cantidad firmada: positiva entra, negativa sale).
+// Responde con stock_antes / stock_despues (totales, suma de todos los locales) como strings decimales.
+export function ajustarStock(id, cuerpo) {
+  return apiSend('POST', `/productos/${id}/ajuste-stock`, cuerpo);
+}

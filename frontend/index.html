@@ -276,6 +276,59 @@
 
               <template x-if="isProductos">
                 <div class="productos" x-data="productos" x-on:keydown.escape.window="cerrarTodo">
+                  <template x-if="ajusteAbierto">
+                    <div class="modal-backdrop" x-on:click.self="cerrarAjuste">
+                      <form class="modal" role="dialog" aria-modal="true" aria-label="Ajustar stock" x-on:submit.prevent="guardarAjuste">
+                        <h2>Ajustar stock</h2>
+                        <p class="muted" x-text="ajusteNombre"></p>
+                        <template x-if="ajPendiente">
+                          <div class="modal-body">
+                            <p class="muted">Stock total actual: <strong x-text="ajStockTotal"></strong></p>
+                            <label class="field">
+                              <span>Local</span>
+                              <select aria-label="Local" x-on:change="cambioAjLocal">
+                                <template x-for="o in opcionesAjLocal" x-bind:key="o.id">
+                                  <option x-bind:value="o.id" x-bind:selected="o.selected" x-text="o.nombre"></option>
+                                </template>
+                              </select>
+                            </label>
+                            <div class="pos-chips" role="group" aria-label="Tipo de ajuste">
+                              <template x-for="t in ajTipos" x-bind:key="t.id">
+                                <button type="button" class="pos-chip" x-bind:class="t.cls" x-bind:data-tipo="t.id" x-bind:aria-pressed="t.pressed" x-text="t.nombre" x-on:click="elegirTipo"></button>
+                              </template>
+                            </div>
+                            <label class="field">
+                              <span>Cantidad</span>
+                              <input x-ref="campoCantidad" x-model="ajCantidad" inputmode="decimal" autocomplete="off" />
+                            </label>
+                            <template x-if="hayAjMensaje">
+                              <p class="error" x-text="ajMensaje"></p>
+                            </template>
+                            <label class="field">
+                              <span>Motivo (opcional)</span>
+                              <input x-model="ajMotivo" maxlength="200" autocomplete="off" />
+                            </label>
+                            <template x-if="hayAjError">
+                              <p class="error" x-text="ajError"></p>
+                            </template>
+                            <div class="modal-actions">
+                              <button class="btn-secondary" type="button" x-on:click="cerrarAjuste">Cancelar</button>
+                              <button class="btn-primary" type="submit" x-bind:disabled="noPuedeGuardarAjuste" x-text="ajBoton"></button>
+                            </div>
+                          </div>
+                        </template>
+                        <template x-if="ajHecho">
+                          <div class="modal-body">
+                            <p x-text="ajResultadoTexto"></p>
+                            <div class="modal-actions">
+                              <button class="btn-primary" type="button" x-on:click="cerrarAjuste">Listo</button>
+                            </div>
+                          </div>
+                        </template>
+                      </form>
+                    </div>
+                  </template>
+
                   <div class="page-header">
                     <div>
                       <h1>Productos</h1>
@@ -337,6 +390,9 @@
                               <template x-if="inventarioOn"><td class="num"><span x-bind:class="f.stockCls" x-text="f.stock"></span></td></template>
                               <td class="acciones">
                                 <button class="link-btn" type="button" x-bind:data-id="f.id" x-on:click="abrirEditar">Editar</button>
+                                <template x-if="f.puedeAjustar">
+                                  <button class="link-btn" type="button" data-tipo="ajuste" x-bind:data-id="f.id" x-on:click="abrirAjuste">Ajustar stock</button>
+                                </template>
                                 <button class="link-btn danger" type="button" data-activar="false" x-show="f.activo" x-bind:data-id="f.id" x-on:click="pedirCambio">Desactivar</button>
                                 <button class="link-btn" type="button" data-activar="true" x-show="f.inactivo" x-bind:data-id="f.id" x-on:click="pedirCambio">Reactivar</button>
                               </td>

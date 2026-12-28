@@ -4,6 +4,8 @@ import {
   editarProducto,
   fetchCategorias,
   fetchSubcategorias,
+  fetchLocales,
+  ajustarStock,
 } from './api.js';
 import { money, qty, plural } from './format.js';
 
@@ -79,6 +81,17 @@ export function registerProductos(Alpine) {
     confirmar: null, // { id, nombre, activar }
     errorConfirmar: '',
 
+    // ajustar stock (B3.3)
+    ajuste: null, // { id, nombre, unidad }
+    locales: [],
+    ajLocal: '',
+    ajTipo: 'entrada', // 'entrada' | 'salida'
+    ajCantidad: '',
+    ajMotivo: '',
+    ajGuardando: false,
+    ajError: '',
+    ajResultado: null, // { antes, despues } una vez registrado
+
     init() {
       this.cargar(false);
     },
@@ -110,6 +123,11 @@ export function registerProductos(Alpine) {
     },
     get compatOn() {
       return this.$store.session.modules.compatibilidades === true;
+    },
+    // Ajustar stock: modulo inventario + gerente/root (el backend exige require_gerente).
+    get puedeAjustarStock() {
+      const rol = this.$store.session.usuario.rol;
+      return this.inventarioOn && (rol === 'root' || rol === 'gerente');
     },
 
     // ── listado ──
@@ -164,6 +182,7 @@ export function registerProductos(Alpine) {
         activo: p.activo,
         inactivo: !p.activo,
         cls: p.activo ? '' : 'fila-inactiva',
+        puedeAjustar: this.puedeAjustarStock && p.activo === true,
       };
     },
     get filas() {
@@ -446,8 +465,148 @@ export function registerProductos(Alpine) {
         this.guardando = false;
       }
     },
+    // ── ajustar stock (B3.3) ──
+    get ajusteAbierto() {
+      return this.ajuste !== null;
+    },
+    get ajusteNombre() {
+      return this.ajuste ? this.ajuste.nombre : '';
+    },
+    get ajusteUnidad() {
+      return this.ajuste ? this.ajuste.unidad : '';
+    },
+    get ajPendiente() {
+      return this.ajResultado === null;
+    },
+    get ajHecho() {
+      return this.ajResultado !== null;
+    },
+    // Stock total del producto (suma de todos los locales), no el de un local.
+    get ajStockTotal() {
+      const a = this.ajuste;
+      if (!a) return '';
+      const p = this.productos.find((x) => x.id === a.id);
+      const suf = a.unidad === 'unidad' ? '' : ` ${a.unidad}`;
+      return p ? `${qty(p.stock)}${suf}` : '';
+    },
+    get ajResultadoTexto() {
+      const r = this.ajResultado;
+      return r ? `Stock total: ${r.antes} → ${r.despues}` : '';
+    },
+    get ajTipos() {
+      return [
+        { id: 'entrada', nombre: 'Entrada' },
+        { id: 'salida', nombre: 'Salida' },
+      ].map((t) => ({
+        ...t,
+        cls: t.id === this.ajTipo ? 'activo' : '',
+        pressed: t.id === this.ajTipo ? 'true' : 'false',
+      }));
+    },
+    elegirTipo(ev) {
+      this.ajTipo = ev.currentTarget.dataset.tipo;
+      this.ajError = '';
+    },
+    get opcionesAjLocal() {
+      return this.locales.map((l) => ({
+        id: l.id,
+        nombre: l.nombre,
+        selected: String(l.id) === String(this.ajLocal),
+      }));
+    },
+    cambioAjLocal(ev) {
+      this.ajLocal = ev.currentTarget.value;
+      this.ajError = '';
+    },
+    get ajTexto() {
+      return this.ajCantidad.trim().replace(',', '.');
+    },
+    get ajCantidadOk() {
+      const t = this.ajTexto;
+      const patron = this.ajusteUnidad === 'unidad' ? /^\d{1,7}$/ : /^\d{1,7}(\.\d{1,3})?$/;
+      if (!patron.test(t)) return false;
+      const n = Number(t);
+      return n > 0 && n <= MAX_CANTIDAD;
+    },
+    get hayAjMensaje() {
+      return this.ajTexto !== '' && !this.ajCantidadOk;
+    },
+    get ajMensaje() {
+      return this.ajusteUnidad === 'unidad'
+        ? 'Ingresá un número entero mayor a 0.'
+        : 'Ingresá una cantidad mayor a 0, hasta 3 decimales.';
+    },
+    get hayAjError() {
+      return this.ajError !== '';
+    },
+    get puedeGuardarAjuste() {
+      return this.ajCantidadOk && this.ajLocal !== '' && !this.ajGuardando;
+    },
+    get noPuedeGuardarAjuste() {
+      return !this.puedeGuardarAjuste;
+    },
+    get ajBoton() {
+      return this.ajGuardando ? 'Guardando…' : 'Registrar ajuste';
+    },
+    async abrirAjuste(ev) {
+      const id = Number(ev.currentTarget.dataset.id);
+      const p = this.productos.find((x) => x.id === id);
+      if (!p || !p.activo) return;
+      this.ajuste = { id, nombre: p.nombre, unidad: p.unidad };
+      this.ajTipo = 'entrada';
+      this.ajCantidad = '';
+      this.ajMotivo = '';
+      this.ajError = '';
+      this.ajResultado = null;
+      this.ajLocal = '';
+      try {
+        if (this.locales.length === 0) {
+          const r = await fetchLocales();
+          this.locales = Array.isArray(r) ? r.filter((l) => l.activo !== false) : [];
+        }
+        if (!this.ajuste) return; // se cerro mientras cargaban los locales
+        const propio = this.$store.session.usuario.local_id;
+        const elegido = this.locales.find((l) => l.id === propio) || this.locales[0];
+        if (elegido) this.ajLocal = String(elegido.id);
+        else this.ajError = 'No hay locales activos. Creá uno antes de ajustar stock.';
+      } catch (e) {
+        if (this.ajuste) this.ajError = e.message || 'No se pudieron cargar los locales';
+      }
+      this.$nextTick(() => {
+        if (this.$refs.campoCantidad) this.$refs.campoCantidad.focus();
+      });
+    },
+    cerrarAjuste() {
+      if (this.ajGuardando) return;
+      this.ajuste = null;
+      this.ajResultado = null;
+    },
+    async guardarAjuste() {
+      if (!this.puedeGuardarAjuste) return;
+      const a = this.ajuste;
+      this.ajGuardando = true;
+      this.ajError = '';
+      // El backend espera la cantidad firmada: positiva entra, negativa sale.
+      const magnitud = this.ajTexto;
+      const cuerpo = {
+        cantidad: this.ajTipo === 'salida' ? `-${magnitud}` : magnitud,
+        local_id: Number(this.ajLocal),
+      };
+      const motivo = textoONull(this.ajMotivo);
+      if (motivo !== null) cuerpo.motivo = motivo;
+      try {
+        const r = await ajustarStock(a.id, cuerpo);
+        this.ajResultado = { antes: qty(r.stock_antes), despues: qty(r.stock_despues) };
+        await this.cargar(true);
+      } catch (e) {
+        this.ajError = e.message || 'No se pudo registrar el ajuste';
+      } finally {
+        this.ajGuardando = false;
+      }
+    },
     cerrarTodo() {
-      if (this.confirmar) this.cancelarConfirmar();
+      if (this.ajuste) this.cerrarAjuste();
+      else if (this.confirmar) this.cancelarConfirmar();
       else this.cerrarModal();
     },
   }));
