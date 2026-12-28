@@ -13,6 +13,7 @@ const PROXIMOS = [
 
 export function config(o: {
   slug: string; nombre: string; rol: string; nombreReal?: string | null; off?: string[]; localId?: number | null;
+  username?: string;
 }) {
   const off = o.off ?? [];
   const modules: Record<string, boolean> = {};
@@ -21,7 +22,7 @@ export function config(o: {
   return {
     tenant: { slug: o.slug, nombre: o.nombre },
     modules,
-    usuario: { username: 'u', nombre_real: o.nombreReal ?? null, rol: o.rol, local_id: o.localId ?? null },
+    usuario: { username: o.username ?? 'u', nombre_real: o.nombreReal ?? null, rol: o.rol, local_id: o.localId ?? null },
   };
 }
 

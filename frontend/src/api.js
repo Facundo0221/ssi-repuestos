@@ -185,3 +185,19 @@ export function cambiarPassword(passwordActual, passwordNueva) {
 export function ajustarStock(id, cuerpo) {
   return apiSend('POST', `/productos/${id}/ajuste-stock`, cuerpo);
 }
+
+// ── Usuarios (B7) ────────────────────────────────────────────────────────────
+// Solo root. GET devuelve la lista completa (activos e inactivos), sin paginar.
+export function fetchUsuarios() {
+  return apiGet('/usuarios/');
+}
+
+// Body: { username, password, rol, nombre_real?, local_id? }. Siempre nace activo.
+export function crearUsuario(cuerpo) {
+  return apiSend('POST', '/usuarios/', cuerpo);
+}
+
+// Body parcial: nombre_real, rol, local_id, activo, password. No existe DELETE en la UI (se desactiva).
+export function editarUsuario(id, cuerpo) {
+  return apiSend('PATCH', `/usuarios/${id}`, cuerpo);
+}

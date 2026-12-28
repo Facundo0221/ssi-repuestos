@@ -1,0 +1,16 @@
+.usuarios-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  margin: 12px 0;
+}
+
+.usuarios-scroll {
+  overflow-x: auto;
+}
+
+.usuarios-table td .tag-inactivo,
+.usuarios-table td .muted {
+  margin-left: 6px;
+}

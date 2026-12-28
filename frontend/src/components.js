@@ -80,6 +80,9 @@ export function registerComponents(Alpine) {
     get isCierre() {
       return this.$store.router.current === 'cierre-caja';
     },
+    get isUsuarios() {
+      return this.$store.router.current === 'usuarios';
+    },
     get isPlaceholder() {
       return (
         !this.isPanel &&
@@ -87,7 +90,8 @@ export function registerComponents(Alpine) {
         !this.isProductos &&
         !this.isVentas &&
         !this.isHistorial &&
-        !this.isCierre
+        !this.isCierre &&
+        !this.isUsuarios
       );
     },
     get placeholderText() {
