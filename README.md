@@ -332,3 +332,24 @@ asignado a ese local. Probar siempre primero con `--dry-run`.
 - Esquema solo con Alembic (sin `create_all`). Las migraciones que tocan `server_default` se escriben a mano.
 - Cada cambio de backend lleva tests, y `pytest`, `ruff` y `check_schema` tienen que pasar antes de commitear.
 - La interfaz nueva no usa scripts ni estilos en línea (CSP estricta) y las rutas son de hash (`#/ventas`).
+
+<!-- CHECKPOINT:INICIO -->
+## Estado del proyecto
+
+> Checkpoint **2026-12-28**. El detalle, el plan y la metodología viven en [`docs/proyecto/`](docs/proyecto/).
+
+| | |
+|---|---|
+| Tests | 292 pytest + 91 e2e |
+| Migraciones | Alembic head `e6f7a8b9c0d1` |
+| Producción | `pollo-juan` operativo; `motorepuesto` pendiente de pasar al frontend nuevo |
+| Frontend nuevo | Login, Panel, Ventas (POS), Historial, Cierre de caja, Productos, Categorías, Ajuste de stock, Usuarios, cambio de contraseña |
+| Próximo | **B7 Locales** → cutover de motorepuesto → Importar, Reportes y Auditoría → panel super-admin |
+
+Documentos:
+
+- [Estado](docs/proyecto/ESTADO.md): situación técnica, avance por fase y pendientes operativos.
+- [Plan vigente](docs/proyecto/PLAN.md): orden de trabajo, estimaciones y backlog de hardening.
+- [Metodología](docs/proyecto/METODOLOGIA.md): cómo trabajan arquitecto y programador, reglas de entrega y de operación.
+- [Futuro](docs/proyecto/FUTURO.md): operación confiable, módulos a demanda, escalabilidad y riesgos.
+<!-- CHECKPOINT:FIN -->
