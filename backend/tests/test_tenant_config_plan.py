@@ -1,5 +1,6 @@
 """GET /tenant/config: plan del tenant (B7 Locales)."""
 import pytest
+from sqlalchemy import text
 
 from app.core import models_platform
 from app.core.tenant import LEGACY_TENANT_ID, bypass_tenant
@@ -71,3 +72,14 @@ def test_config_plan_no_se_filtra_a_otro_tenant(client, db, tenant_b, make_usuar
 
     ra = client.get("/tenant/config", headers=_auth(gerente_token))
     assert ra.json()["plan"]["code"] == "free"
+
+
+def test_app_user_puede_leer_plans(app_engine):
+    """
+    La app corre como app_user, no como postgres: los tests con `client` no detectan que le
+    falte el permiso. Sin SELECT sobre `plans`, /tenant/config daria 500 en cuanto un tenant
+    tenga plan asignado. Se lee con una conexion real de app_user.
+    """
+    with app_engine.connect() as conn:
+        n = conn.execute(text("SELECT count(*) FROM plans")).scalar()
+    assert n >= 0
